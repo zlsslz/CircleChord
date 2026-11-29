@@ -71,7 +71,7 @@ Source/
 
 ## Declaration
 - This project is completed with AI assistance by only one person, and it is unlikely to be frequently maintained and modified.
-- The testing scope of this project is limited, and there may be unknown bugs on your device.
+- The testing scope of this project is limited, so there may be unknown bugs in your operating environment.
 - This project only supports Windows.
 - There is an easter egg hided lol
 
@@ -154,7 +154,7 @@ Source/
 ```
 ## 声明
 - 该项目仅由一人使用AI辅助完成，大概不会经常维护修改。
-- 该项目测试范围有限，可能在您的设备上有未知的bug出现。
+- 该项目测试范围有限，可能在您的运行环境上有未知的bug出现。
 - 该项目只支持Windows。
 - 藏了一个小彩蛋23333
 
