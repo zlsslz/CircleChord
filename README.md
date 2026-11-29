@@ -1,6 +1,8 @@
 # CircleChord
+https://github.com/zlsslz/CircleChord
+By zlsslz
 
-A JUCE-based MIDI chord-detection VST3 plugin. It recognizes chords in real time and renders the active notes and chord on a circular diagram; when the chord changes, a fading arc arrow indicates the direction of the progression. A non-profit, personal/educational project.
+CircleChord is a JUCE-based MIDI chord-detection VST3 plugin. It recognizes chords in real time and renders the active notes and chord on a circular diagram; when the chord changes, a fading arc arrow indicates the direction of the progression. A non-profit, personal/educational project.
 
 <img src="Readme/screenshot1_en.png" alt="Main Interface" width="600">
 <img src="Readme/screenshot2_en.png" alt="Settings" width="600">
@@ -82,8 +84,10 @@ CircleChord is licensed under the **GNU General Public License v3.0** — see [`
 ---
 
 # CircleChord 中文介绍
+https://github.com/zlsslz/CircleChord
+开发者：zlsslz
 
-基于 JUCE 的 MIDI 和弦检测 VST3 插件。它实时识别当前和弦，并把激活音符与和弦呈现在环形图上；和弦切换时用渐隐的弧形箭头表示进行方向。非盈利的个人/学习项目。
+CircleChord是基于 JUCE 的 MIDI 和弦检测 VST3 插件。它实时识别当前和弦，并把激活音符与和弦呈现在环形图上；和弦切换时用渐隐的弧形箭头表示进行方向。非盈利的个人/学习项目。
 
 <img src="Readme/screenshot1_zh.png" alt="主界面" width="600">
 <img src="Readme/screenshot2_zh.png" alt="设置" width="600">
