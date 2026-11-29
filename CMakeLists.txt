@@ -28,7 +28,7 @@ juce_add_plugin(CircleChord
     COMPANY_NAME        "2155"
     PLUGIN_MANUFACTURER_CODE Dbao
     PLUGIN_CODE         Cc01
-    VERSION             0.5.6         # 插件版本号（前导 0，非盈利个人项目）
+    VERSION             0.6.0         # 插件版本号（前导 0，非盈利个人项目）
     FORMATS             VST3 Standalone
     PRODUCT_NAME        "CircleChord"
     IS_SYNTH            TRUE          # 声明为乐器(Synth)：FL Studio 将其放入通道机架、提供钢琴窗并直接接收 MIDI
@@ -52,6 +52,7 @@ target_sources(CircleChord PRIVATE
     Source/CircleOfFifths.cpp
     Source/Theme.cpp
     Source/ChordHistory.cpp
+    Source/Localization.cpp
 )
 
 target_include_directories(CircleChord PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)

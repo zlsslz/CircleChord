@@ -135,7 +135,58 @@ private:
     juce::Colour xColour = juce::Colours::white;
 };
 
-// 设置弹窗
+// 设置卡片内容（放进 Viewport 内滚动，容纳全部选项）
+class SettingsContent : public juce::Component
+{
+public:
+    SettingsContent(CircleChordProcessor& p, const Theme*& t,
+                    std::function<void()> changedCb,
+                    std::function<void()> openAboutCb,
+                    std::function<void()> openTdCb,
+                    std::function<void()> languageChangedCb);
+
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+
+    void refresh();        // 按当前主题刷新控件配色
+    void rebuildTexts();   // 语言切换后重设文案与条目
+
+    int getContentHeight() const { return lay.contentH; }
+
+private:
+    void syncControls();
+    void rebuildKeyItems();
+    void computeLayout(int contentWidth);
+    void styleCombo(juce::ComboBox& c);
+    void styleToggle(juce::ToggleButton& b);
+    void styleBtn(juce::TextButton& b, bool primary);
+
+    CircleChordProcessor& proc;
+    const Theme*& theme;
+    std::function<void()> onChanged;          // 需要整窗刷新（主题/侧边栏/箭头）
+    std::function<void()> onOpenAbout;
+    std::function<void()> onOpenTd;
+    std::function<void()> onLanguageChanged;
+
+    AppButtonLookAndFeel laf;
+
+    juce::ComboBox themeBox, keyBox, modeBox, circleBox, langBox, arrowColorBox;
+    juce::ToggleButton arrowToggle, replaceToggle, flatsToggle, passToggle, sidebarToggle;
+    juce::TextButton tdButton, clearButton, aboutButton;
+
+    // 纵向布局（paint 与 resized 共用，避免两处坐标不一致）
+    struct Layout
+    {
+        int themeLblY, themeBoxY, keyLblY, keyBoxY, modeLblY, modeBoxY;
+        int circleLblY, circleBoxY, langLblY, langBoxY;
+        int sep1Y, arrowLblY, arrowTglY, arrowColorLblY, arrowColorBoxY, sep2Y;
+        int replaceY, tdBtnY, btnRowY, contentH;
+    } lay;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SettingsContent)
+};
+
+// 设置弹窗（卡片 + 可滚动内容）
 class SettingsOverlay : public juce::Component
 {
 public:
@@ -143,15 +194,16 @@ public:
                     std::function<void()> onThemeChanged,
                     std::function<void()> onOpenAbout,
                     std::function<void()> onOpenTd,
+                    std::function<void()> onLanguageChanged,
                     std::function<void()> onRequestClose);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
     void mouseUp(const juce::MouseEvent& e) override;
     void refresh();
+    void rebuildTexts() { content.rebuildTexts(); }
 
 private:
-    void syncControls();
     juce::Rectangle<int> getCardBounds();
 
     CircleChordProcessor& proc;
@@ -159,21 +211,11 @@ private:
     std::function<void()> onThemeChanged;
     std::function<void()> onOpenAbout;
     std::function<void()> onOpenTd;
+    std::function<void()> onLanguageChanged;
     std::function<void()> onRequestClose;
 
-    AppButtonLookAndFeel laf;
-
-    juce::ComboBox themeBox;
-    juce::ComboBox keyBox;
-    juce::ComboBox modeBox;
-    juce::ComboBox circleBox;
-    juce::ToggleButton replaceToggle;
-    juce::ToggleButton flatsToggle;
-    juce::ToggleButton passToggle;
-    juce::ToggleButton sidebarToggle;
-    juce::TextButton tdButton;
-    juce::TextButton clearButton;
-    juce::TextButton aboutButton;
+    SettingsContent content;
+    juce::Viewport viewport;
     CloseXButton closeX;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SettingsOverlay)
@@ -191,6 +233,7 @@ public:
     void resized() override;
     void mouseUp(const juce::MouseEvent& e) override;
     void refresh();
+    void rebuildTexts();
 
 private:
     void syncControls();
@@ -223,9 +266,12 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
     void mouseUp(const juce::MouseEvent& e) override;
+    void mouseMove(const juce::MouseEvent& e) override;
+    void rebuildTexts() { repaint(); }
 
 private:
     juce::Rectangle<int> getCardBounds();
+    juce::Rectangle<int> getLinkBounds();
 
     const Theme*& theme;
     std::function<void()> onTitleClick;
@@ -248,6 +294,7 @@ public:
 
 private:
     void applyTheme();
+    void applyLanguage();
     void openSettings();
     void closeSettings();
     void openAbout();

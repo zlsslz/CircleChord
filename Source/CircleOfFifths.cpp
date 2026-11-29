@@ -35,6 +35,16 @@ void CircleOfFifths::set3d(bool enabled, int strength, bool highlight, bool thic
     repaint();
 }
 
+void CircleOfFifths::setArrow(bool enabled, int colorMode)
+{
+    if (arrowEnabled != enabled || arrowColorMode != colorMode)
+    {
+        arrowEnabled = enabled;
+        arrowColorMode = colorMode;
+        repaint();
+    }
+}
+
 // 固定频率推进 phi / beta 平滑（仅在 Editor 30Hz 定时器中调用，与 paint 解耦）
 void CircleOfFifths::updateAnimation()
 {
@@ -316,17 +326,17 @@ void CircleOfFifths::paint(juce::Graphics& g)
     if (! current.valid)
     {
         chordLabel = U8("—");
-        subLabel = U8("等待 MIDI 输入");
+        subLabel = U8("");
     }
     else if (current.templateIndex == -2)
     {
         chordLabel = ThemeManager::noteName(current.rootPc, useFlats);
-        subLabel = U8("单音");
+        subLabel = U8("");
     }
     else if (current.templateIndex < 0)
     {
         chordLabel = ThemeManager::noteName(current.bassPc, useFlats) + U8("…");
-        subLabel = U8("音程 / 未识别");
+        subLabel = U8("");
     }
     else
     {
@@ -364,6 +374,7 @@ void CircleOfFifths::paint(juce::Graphics& g)
 void CircleOfFifths::drawTransitionArrow(juce::Graphics& g, float R, double nowMs)
 {
     if (theme == nullptr) return;
+    if (! arrowEnabled) return;
 
     int fromPc = -1, toPc = -1;
     double eventTimeMs = 0.0;
@@ -406,7 +417,9 @@ void CircleOfFifths::drawTransitionArrow(juce::Graphics& g, float R, double nowM
     float arcEnd = targetA - (delta > 0 ? pad : -pad);
 
     float ar = R * 0.555f;
-    juce::Colour arrowColour = transitionColour(fromPc, toPc);
+    // 配色模式：0=跟随主题（固定取主题箭头色），1=按音程距离彩色
+    juce::Colour arrowColour = (arrowColorMode == 1) ? transitionColour(fromPc, toPc)
+                                                     : theme->arrow;
 
     // 弧线采样投影
     juce::Path arc;

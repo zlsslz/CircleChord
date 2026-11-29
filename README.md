@@ -2,9 +2,9 @@
 
 A JUCE-based MIDI chord-detection VST3 plugin. It recognizes chords in real time and renders the active notes and chord on a circular diagram; when the chord changes, a fading arc arrow indicates the direction of the progression. A non-profit, personal/educational project.
 
-<img src="Readme_images/screenshot1.png" alt="Main Interface" width="600">
-<img src="Readme_images/screenshot2.png" alt="Settings" width="600">
-<img src="Readme_images/screenshot3.png" alt="3D Lean Effect" width="600">
+<img src="Readme/screenshot1_en.png" alt="Main Interface" width="600">
+<img src="Readme/screenshot2_en.png" alt="Settings" width="600">
+<img src="Readme/screenshot3_en.png" alt="3D Lean Effect" width="600">
 
 ## Features
 
@@ -19,7 +19,8 @@ A JUCE-based MIDI chord-detection VST3 plugin. It recognizes chords in real time
 - **3D tilt effect** — the entire diagram (ring, arrows, note names, and center text) tilts in perspective toward the active note, with three strength levels and optional highlight and thickness.
 - **Transition arrow** — drawn along an arc from the previous chord to the current one.
 - **Progression panel** — lists the recent chord sequence on the side, with the latest entry highlighted.
-- **5 built-in themes** — Midnight / Neon / Paper / Dusk / Warm.
+- **Multiple built-in themes**: Choose a color scheme theme according to personal preference.
+- **Multiple Languages**: Currently Chinese and English are available, more languages may added in future.
 - Sharp/flat preference, MIDI pass-through toggle, and history clearing.
 - Fonts are bundled into the binary for consistent cross-machine rendering.
 
@@ -28,7 +29,8 @@ A JUCE-based MIDI chord-detection VST3 plugin. It recognizes chords in real time
 1. Copy the whole `CircleChord.vst3` folder to your VST# folder (e.g.`C:\Program Files\Common Files\VST3\`).
 2. In the FL Studio plugin manager, run **Refresh plugin list** (fast scan).
 3. Load it as an instrument in the channel rack (it provides a piano roll and receives MIDI).
-4. Play or sequence notes to see the chord and transition arrow.
+4. Select your language (in the fifth item of settings).
+5. Play or sequence notes to see the chord and transition arrow.
 
 The plugin is declared as a synth but produces no audio output (the output is silenced); use it as a visual analyzer alongside an instrument.
 
@@ -62,15 +64,16 @@ Source/
 ├── CircleOfFifths.*    Circular rendering, 3D tilt projection, transition arrow
 ├── ChordHistory.*      Thread-safe chord history
 ├── Theme.*             Color themes and note/chord name helpers
+├── Localization.*      Language localization
 ├── AppFonts.h          Bundled font loading
 └── JuceHeader.h        Aggregated module header
 ```
 
 ## Declaration
 - This project is completed with AI assistance by only one person, and it is unlikely to be frequently maintained and modified.
-- Currently this project only supports Chinese.
 - The testing scope of this project is limited, and there may be unknown bugs on your device.
 - This project only supports Windows.
+- There is an easter egg hided lol
 
 ## License
 
@@ -78,13 +81,13 @@ CircleChord is licensed under the **GNU General Public License v3.0** — see [`
 
 ---
 
-# CircleChord（中文）
+# CircleChord 中文介绍
 
 基于 JUCE 的 MIDI 和弦检测 VST3 插件。它实时识别当前和弦，并把激活音符与和弦呈现在环形图上；和弦切换时用渐隐的弧形箭头表示进行方向。非盈利的个人/学习项目。
 
-<img src="Readme_images/screenshot1.png" alt="Main Interface" width="600">
-<img src="Readme_images/screenshot2.png" alt="Settings" width="600">
-<img src="Readme_images/screenshot3.png" alt="3D Lean Effect" width="600">
+<img src="Readme/screenshot1_zh.png" alt="主界面" width="600">
+<img src="Readme/screenshot2_zh.png" alt="设置" width="600">
+<img src="Readme/screenshot3_zh.png" alt="3D倾斜效果" width="600">
 
 ## 功能
 
@@ -97,9 +100,10 @@ CircleChord is licensed under the **GNU General Public License v3.0** — see [`
 - **两种工作模式**：和弦模式与旋律模式。
 - **两种圈布局**：五度圈（C 在顶部，顺时针按纯五度排列）与半度圈（半音阶）。
 - **3D 倾斜效果**：整个画面（环、箭头、音名、中心文字）朝激活音方向透视倾斜，提供三档强度，可选高光与厚度。
-- **进行箭头**：沿圆弧从上一和弦指向当前和弦。
-- **和弦进行面板**：在侧栏列出最近的和弦序列，最新一条高亮。
-- **5 套内置主题**：Midnight / Neon / Paper / Dusk / Warm。
+- **进行箭头**：沿圆弧从上一和弦指向当前和弦。可选颜色配置。
+- **和弦进行面板**：在侧栏列出最近的和弦序列。
+- **多套内置主题**：可按个人喜好选择配色主题。
+- **多语言**：目前提供中文和英文两种语言。之后的更新可能会提供更多。
 - 支持升降号偏好、MIDI 透传开关与清空记录。
 - 字体捆绑进二进制文件，跨机器显示一致。
 
@@ -108,7 +112,8 @@ CircleChord is licensed under the **GNU General Public License v3.0** — see [`
 1. 把整个 `CircleChord.vst3` 文件夹复制到您的VST3文件夹（如`C:\Program Files\Common Files\VST3\`）。
 2. 在您的宿主软件中识别它。
 3. 将其作为乐器在通道机架中加载（提供钢琴窗并接收 MIDI）。
-4. 尝试弹奏或编写音符，查看效果。
+4. 选择您的语言（在设置的第五项）。
+5. 尝试弹奏或编写音符，查看效果。
 
 插件被声明为合成器但不产生音频输出（输出已静音），可作为可视化分析器与发声乐器配合使用。
 
@@ -142,15 +147,16 @@ Source/
 ├── CircleOfFifths.*    环形绘制、3D 倾斜投影、进行箭头
 ├── ChordHistory.*      线程安全的和弦历史
 ├── Theme.*             配色主题与音名/和弦名工具
+├── Localization.*      本地化
 ├── AppFonts.h          捆绑字体加载
 └── JuceHeader.h        模块聚合头
 
 ```
 ## 声明
 - 该项目仅由一人使用AI辅助完成，大概不会经常维护修改。
-- 目前该项目只支持中文。
 - 该项目测试范围有限，可能在您的设备上有未知的bug出现。
 - 该项目只支持Windows。
+- 藏了一个小彩蛋23333
 
 ## 许可
 

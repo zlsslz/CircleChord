@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "AppFonts.h"
+#include "Localization.h"
 
 // ---------------- HistoryPanel ----------------
 HistoryPanel::HistoryPanel(CircleChordProcessor& p, const Theme*& t, bool& flats)
@@ -14,7 +15,7 @@ void HistoryPanel::paint(juce::Graphics& g)
 
     g.setColour(theme->text);
     g.setFont(AppFonts::font(15.0f, true));
-    g.drawText(U8("和弦进行"), 16, 12, getWidth() - 32, 22, juce::Justification::left);
+    g.drawText(Loc::tr("和弦进行"), 16, 12, getWidth() - 32, 22, juce::Justification::left);
 
     auto entries = proc.getHistory().snapshot();
     int y = 40;
@@ -48,103 +49,98 @@ void HistoryPanel::paint(juce::Graphics& g)
     {
         g.setColour(theme->textDim);
         g.setFont(AppFonts::font(13.0f));
-        g.drawText(U8("弹奏和弦后在此显示"), 16, 60, getWidth() - 32, 24,
+        g.drawText(Loc::tr("弹奏和弦后在此显示"), 16, 60, getWidth() - 32, 24,
                    juce::Justification::left);
     }
 }
 
-// ---------------- SettingsOverlay ----------------
-SettingsOverlay::SettingsOverlay(CircleChordProcessor& p, const Theme*& t,
-                                 std::function<void()> themeChangedCb,
+// ---------------- SettingsContent ----------------
+SettingsContent::SettingsContent(CircleChordProcessor& p, const Theme*& t,
+                                 std::function<void()> changedCb,
                                  std::function<void()> openAboutCb,
                                  std::function<void()> openTdCb,
-                                 std::function<void()> closeCb)
-    : proc(p), theme(t), onThemeChanged(std::move(themeChangedCb)),
-      onOpenAbout(std::move(openAboutCb)), onOpenTd(std::move(openTdCb)),
-      onRequestClose(std::move(closeCb)),
-      replaceToggle(U8("按住合并")),
-      flatsToggle(U8("使用降号（b / #）")),
-      passToggle(U8("MIDI 透传")),
-      sidebarToggle(U8("折叠侧边栏")),
-      tdButton(U8("3D 设置")),
-      clearButton(U8("清空和弦记录")),
-      aboutButton(U8("关于"))
+                                 std::function<void()> languageChangedCb)
+    : proc(p), theme(t),
+      onChanged(std::move(changedCb)),
+      onOpenAbout(std::move(openAboutCb)),
+      onOpenTd(std::move(openTdCb)),
+      onLanguageChanged(std::move(languageChangedCb))
 {
-    themeBox.setLookAndFeel(&laf);
-    const auto& themes = ThemeManager::themes();
-    for (int i = 0; i < (int) themes.size(); ++i)
-        themeBox.addItem(themes[i].name, i + 1);
+    for (auto* c : { &themeBox, &keyBox, &modeBox, &circleBox, &langBox, &arrowColorBox })
+    {
+        c->setLookAndFeel(&laf);
+        addAndMakeVisible(c);
+    }
+
     themeBox.onChange = [this]
     {
         if (themeBox.getSelectedId() >= 1)
         {
             proc.setThemeIndex(themeBox.getSelectedId() - 1);
-            if (onThemeChanged) onThemeChanged();
+            if (onChanged) onChanged();
         }
     };
-    addAndMakeVisible(themeBox);
-
-    keyBox.setLookAndFeel(&laf);
-    keyBox.addItem(U8("无（不高亮）"), 1);
-    for (int pc = 0; pc < 12; ++pc)
-        keyBox.addItem(ThemeManager::noteName(pc, proc.getUseFlats()), pc + 2);
     keyBox.onChange = [this]
     {
         int id = keyBox.getSelectedId();
         proc.setKey(id <= 1 ? -1 : id - 2);
     };
-    addAndMakeVisible(keyBox);
-
-    circleBox.setLookAndFeel(&laf);
-    circleBox.addItem(U8("半度"), 1);
-    circleBox.addItem(U8("五度"), 2);
+    modeBox.onChange = [this]
+    {
+        if (modeBox.getSelectedId() >= 1)
+            proc.setPlayMode(modeBox.getSelectedId() - 1);
+    };
     circleBox.onChange = [this]
     {
         int id = circleBox.getSelectedId();
         if (id == 1) proc.setCircleMode(1);
         else if (id == 2) proc.setCircleMode(0);
     };
-    addAndMakeVisible(circleBox);
-
-    // 模式（和弦/旋律）
-    modeBox.setLookAndFeel(&laf);
-    modeBox.addItem(U8("和弦模式"), 1);
-    modeBox.addItem(U8("旋律模式"), 2);
-    modeBox.onChange = [this]
+    arrowColorBox.onChange = [this]
     {
-        if (modeBox.getSelectedId() >= 1)
-            proc.setPlayMode(modeBox.getSelectedId() - 1);
+        int id = arrowColorBox.getSelectedId();
+        if (id >= 1)
+        {
+            proc.setArrowColorMode(id - 1);
+            if (onChanged) onChanged();
+        }
     };
-    addAndMakeVisible(modeBox);
-
-    auto makeToggle = [this](juce::ToggleButton& b)
+    langBox.onChange = [this]
     {
-        b.setLookAndFeel(&laf);
-        b.setColour(juce::ToggleButton::textColourId, theme != nullptr ? theme->text : juce::Colours::white);
-        b.setColour(juce::ToggleButton::tickColourId, theme != nullptr ? theme->accent : juce::Colours::white);
+        int id = langBox.getSelectedId();
+        if (id >= 1)
+        {
+            proc.setLanguage(id - 1);
+            // 异步通知：避免在一次 onChange 里立即重建本下拉的条目
+            auto cb = onLanguageChanged;
+            juce::MessageManager::callAsync([cb] { if (cb) cb(); });
+        }
+    };
+
+    for (auto* b : { &arrowToggle, &replaceToggle, &flatsToggle, &passToggle, &sidebarToggle })
+    {
+        b->setLookAndFeel(&laf);
         addAndMakeVisible(b);
-    };
-    makeToggle(replaceToggle);
-    makeToggle(flatsToggle);
-    makeToggle(passToggle);
-    makeToggle(sidebarToggle);
+    }
 
+    arrowToggle.onClick = [this]
+    {
+        proc.setArrowEnabled(arrowToggle.getToggleState());
+        if (onChanged) onChanged();
+    };
     replaceToggle.onClick = [this] { proc.setReplaceOnHold(replaceToggle.getToggleState()); };
     flatsToggle.onClick = [this]
     {
         proc.setUseFlats(flatsToggle.getToggleState());
-        keyBox.clear(juce::dontSendNotification);
-        keyBox.addItem(U8("无（不高亮）"), 1);
-        for (int pc = 0; pc < 12; ++pc)
-            keyBox.addItem(ThemeManager::noteName(pc, proc.getUseFlats()), pc + 2);
+        rebuildKeyItems();
         syncControls();
-        if (onThemeChanged) onThemeChanged();
+        if (onChanged) onChanged();
     };
     passToggle.onClick = [this] { proc.setPassthrough(passToggle.getToggleState()); };
     sidebarToggle.onClick = [this]
     {
         proc.setSidebarCollapsed(sidebarToggle.getToggleState());
-        if (onThemeChanged) onThemeChanged();   // 触发编辑器重排窗口
+        if (onChanged) onChanged();   // 触发编辑器重排窗口
     };
 
     tdButton.setLookAndFeel(&laf);
@@ -159,64 +155,240 @@ SettingsOverlay::SettingsOverlay(CircleChordProcessor& p, const Theme*& t,
     clearButton.onClick = [this] { proc.getHistoryMut().clear(); };
     addAndMakeVisible(clearButton);
 
-    closeX.onClick = [this] { if (onRequestClose) onRequestClose(); };
-    addAndMakeVisible(closeX);
-
-    syncControls();
+    computeLayout(340);   // 先算出一份布局，保证内容高度在首次 resize 前有效
+    rebuildTexts();
 }
 
-void SettingsOverlay::syncControls()
+void SettingsContent::syncControls()
 {
     themeBox.setSelectedId(proc.getThemeIndex() + 1, juce::dontSendNotification);
     keyBox.setSelectedId(proc.getKey() < 0 ? 1 : proc.getKey() + 2, juce::dontSendNotification);
     circleBox.setSelectedId(proc.getCircleMode() == 1 ? 1 : 2, juce::dontSendNotification);
     modeBox.setSelectedId(proc.getPlayMode() + 1, juce::dontSendNotification);
+    langBox.setSelectedId(proc.getLanguage() + 1, juce::dontSendNotification);
+    arrowColorBox.setSelectedId(proc.getArrowColorMode() + 1, juce::dontSendNotification);
+    arrowToggle.setToggleState(proc.getArrowEnabled(), juce::dontSendNotification);
     replaceToggle.setToggleState(proc.getReplaceOnHold(), juce::dontSendNotification);
     flatsToggle.setToggleState(proc.getUseFlats(), juce::dontSendNotification);
     passToggle.setToggleState(proc.getPassthrough(), juce::dontSendNotification);
     sidebarToggle.setToggleState(proc.getSidebarCollapsed(), juce::dontSendNotification);
 }
 
-void SettingsOverlay::refresh()
+void SettingsContent::rebuildTexts()
+{
+    themeBox.clear(juce::dontSendNotification);
+    const auto& themes = ThemeManager::themes();
+    for (int i = 0; i < (int) themes.size(); ++i)
+        themeBox.addItem(themes[i].name, i + 1);
+
+    rebuildKeyItems();
+
+    circleBox.clear(juce::dontSendNotification);
+    circleBox.addItem(Loc::tr("半度"), 1);
+    circleBox.addItem(Loc::tr("五度"), 2);
+
+    modeBox.clear(juce::dontSendNotification);
+    modeBox.addItem(Loc::tr("和弦模式"), 1);
+    modeBox.addItem(Loc::tr("旋律模式"), 2);
+
+    arrowColorBox.clear(juce::dontSendNotification);
+    arrowColorBox.addItem(Loc::tr("跟随主题"), 1);
+    arrowColorBox.addItem(Loc::tr("彩色"), 2);
+
+    // 语言名各自用本语言显示，不参与翻译
+    langBox.clear(juce::dontSendNotification);
+    langBox.addItem(U8("中文"), 1);
+    langBox.addItem("English", 2);
+
+    arrowToggle.setButtonText(Loc::tr("显示进行箭头"));
+    replaceToggle.setButtonText(Loc::tr("按住合并"));
+    flatsToggle.setButtonText(Loc::tr("使用降号（b / #）"));
+    passToggle.setButtonText(Loc::tr("MIDI 透传"));
+    sidebarToggle.setButtonText(Loc::tr("折叠侧边栏"));
+    tdButton.setButtonText(Loc::tr("3D 设置"));
+    aboutButton.setButtonText(Loc::tr("关于"));
+    clearButton.setButtonText(Loc::tr("清空和弦记录"));
+
+    syncControls();
+    repaint();
+}
+
+void SettingsContent::rebuildKeyItems()
+{
+    keyBox.clear(juce::dontSendNotification);
+    keyBox.addItem(Loc::tr("无（不高亮）"), 1);
+    for (int pc = 0; pc < 12; ++pc)
+        keyBox.addItem(ThemeManager::noteName(pc, proc.getUseFlats()), pc + 2);
+}
+
+void SettingsContent::styleCombo(juce::ComboBox& c)
+{
+    if (theme == nullptr) return;
+    c.setColour(juce::ComboBox::backgroundColourId, theme->button);
+    c.setColour(juce::ComboBox::textColourId, theme->text);
+    c.setColour(juce::ComboBox::outlineColourId, theme->ringOutline);
+    c.setColour(juce::ComboBox::arrowColourId, theme->textDim);
+    c.setColour(juce::PopupMenu::backgroundColourId, theme->panel);
+    c.setColour(juce::PopupMenu::textColourId, theme->text);
+    c.setColour(juce::PopupMenu::highlightedBackgroundColourId, theme->buttonOn);
+    c.setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
+}
+
+void SettingsContent::styleToggle(juce::ToggleButton& b)
+{
+    if (theme == nullptr) return;
+    b.setColour(juce::ToggleButton::textColourId, theme->text);
+    b.setColour(juce::ToggleButton::tickColourId, theme->accent);
+}
+
+void SettingsContent::styleBtn(juce::TextButton& b, bool primary)
+{
+    if (theme == nullptr) return;
+    b.setColour(juce::TextButton::buttonColourId, primary ? theme->buttonOn : theme->button);
+    b.setColour(juce::TextButton::buttonOnColourId, theme->buttonOn);
+    b.setColour(juce::TextButton::textColourOffId, primary ? juce::Colours::white : theme->text);
+    b.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
+}
+
+void SettingsContent::refresh()
 {
     if (theme != nullptr)
     {
-        auto styleCombo = [this](juce::ComboBox& c)
-        {
-            c.setColour(juce::ComboBox::backgroundColourId, theme->button);
-            c.setColour(juce::ComboBox::textColourId, theme->text);
-            c.setColour(juce::ComboBox::outlineColourId, theme->ringOutline);
-            c.setColour(juce::ComboBox::arrowColourId, theme->textDim);
-            c.setColour(juce::PopupMenu::backgroundColourId, theme->panel);
-            c.setColour(juce::PopupMenu::textColourId, theme->text);
-            c.setColour(juce::PopupMenu::highlightedBackgroundColourId, theme->buttonOn);
-            c.setColour(juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
-        };
-        styleCombo(themeBox);
-        styleCombo(keyBox);
-        styleCombo(modeBox);
-        styleCombo(circleBox);
-
-        for (auto* t : { &replaceToggle, &flatsToggle, &passToggle,
-                         &sidebarToggle })
-        {
-            t->setColour(juce::ToggleButton::textColourId, theme->text);
-            t->setColour(juce::ToggleButton::tickColourId, theme->accent);
-        }
-
-        auto styleBtn = [this](juce::TextButton& b, bool primary)
-        {
-            b.setColour(juce::TextButton::buttonColourId, primary ? theme->buttonOn : theme->button);
-            b.setColour(juce::TextButton::buttonOnColourId, theme->buttonOn);
-            b.setColour(juce::TextButton::textColourOffId, primary ? juce::Colours::white : theme->text);
-            b.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
-        };
+        for (auto* c : { &themeBox, &keyBox, &modeBox, &circleBox, &langBox, &arrowColorBox })
+            styleCombo(*c);
+        for (auto* t : { &arrowToggle, &replaceToggle, &flatsToggle, &passToggle, &sidebarToggle })
+            styleToggle(*t);
         styleBtn(aboutButton, false);
         styleBtn(clearButton, false);
         styleBtn(tdButton, true);
+    }
+    repaint();
+}
+
+void SettingsContent::computeLayout(int contentWidth)
+{
+    // 纵向布局（paint 与 resized 共用同一份坐标）
+    lay.themeLblY      = 0;
+    lay.themeBoxY      = 18;
+    lay.keyLblY        = 56;
+    lay.keyBoxY        = 74;
+    lay.modeLblY       = 112;
+    lay.modeBoxY       = 130;
+    lay.circleLblY     = 168;
+    lay.circleBoxY     = 186;
+    lay.langLblY       = 224;
+    lay.langBoxY       = 242;
+    lay.sep1Y          = 284;
+    lay.arrowLblY      = 296;
+    lay.arrowTglY      = 314;
+    lay.arrowColorLblY = 342;
+    lay.arrowColorBoxY = 360;
+    lay.sep2Y          = 400;
+    lay.replaceY       = 412;
+    lay.tdBtnY         = 532;
+    lay.btnRowY        = 578;
+    lay.contentH       = 624;
+
+    juce::ignoreUnused(contentWidth);
+}
+
+void SettingsContent::resized()
+{
+    const int w = getWidth() - 8;   // 右侧预留滚动条
+    const int x = 0;
+    computeLayout(w);
+
+    themeBox.setBounds(x, lay.themeBoxY, w, 26);
+    keyBox.setBounds(x, lay.keyBoxY, w, 26);
+    modeBox.setBounds(x, lay.modeBoxY, w, 26);
+    circleBox.setBounds(x, lay.circleBoxY, w, 26);
+    langBox.setBounds(x, lay.langBoxY, w, 26);
+
+    arrowToggle.setBounds(x, lay.arrowTglY, w, 22);
+    arrowColorBox.setBounds(x, lay.arrowColorBoxY, w, 26);
+
+    replaceToggle.setBounds(x, lay.replaceY, w, 22);
+    flatsToggle.setBounds(x, lay.replaceY + 26, w, 22);
+    passToggle.setBounds(x, lay.replaceY + 52, w, 22);
+    sidebarToggle.setBounds(x, lay.replaceY + 78, w, 22);
+
+    tdButton.setBounds(x, lay.tdBtnY, w, 30);
+
+    const int half = (w - 10) / 2;
+    aboutButton.setBounds(x, lay.btnRowY, half, 32);
+    clearButton.setBounds(x + half + 10, lay.btnRowY, half, 32);
+}
+
+void SettingsContent::paint(juce::Graphics& g)
+{
+    if (theme == nullptr) return;
+
+    const int x = 0, w = getWidth() - 8;
+
+    auto label = [&](const juce::String& text, int y)
+    {
+        g.setColour(theme->textDim);
+        g.setFont(AppFonts::font(12.5f));
+        g.drawText(text, x, y, w, 16, juce::Justification::left);
+    };
+
+    label(Loc::tr("配色主题"), lay.themeLblY);
+    label(Loc::tr("调式主音"), lay.keyLblY);
+    label(Loc::tr("模式"), lay.modeLblY);
+    label(Loc::tr("音程"), lay.circleLblY);
+    label(Loc::tr("语言"), lay.langLblY);
+    label(Loc::tr("进行箭头"), lay.arrowLblY);
+    label(Loc::tr("箭头颜色"), lay.arrowColorLblY);
+
+    g.setColour(theme->ringOutline.withAlpha(0.4f));
+    g.drawLine((float) x, (float) lay.sep1Y, (float) (x + w), (float) lay.sep1Y, 1.0f);
+    g.drawLine((float) x, (float) lay.sep2Y, (float) (x + w), (float) lay.sep2Y, 1.0f);
+}
+
+// ---------------- SettingsOverlay ----------------
+SettingsOverlay::SettingsOverlay(CircleChordProcessor& p, const Theme*& t,
+                                 std::function<void()> themeChangedCb,
+                                 std::function<void()> openAboutCb,
+                                 std::function<void()> openTdCb,
+                                 std::function<void()> languageChangedCb,
+                                 std::function<void()> closeCb)
+    : proc(p), theme(t), onThemeChanged(std::move(themeChangedCb)),
+      onOpenAbout(std::move(openAboutCb)), onOpenTd(std::move(openTdCb)),
+      onLanguageChanged(std::move(languageChangedCb)),
+      onRequestClose(std::move(closeCb)),
+      content(p, t,
+              [this] { if (onThemeChanged) onThemeChanged(); },
+              [this] { if (onOpenAbout) onOpenAbout(); },
+              [this] { if (onOpenTd) onOpenTd(); },
+              [this] { if (onLanguageChanged) onLanguageChanged(); })
+{
+    viewport.setViewedComponent(&content, false);
+    viewport.setScrollBarsShown(true, false);
+    addAndMakeVisible(viewport);
+
+    closeX.onClick = [this] { if (onRequestClose) onRequestClose(); };
+    addAndMakeVisible(closeX);
+
+    content.refresh();
+}
+
+void SettingsOverlay::refresh()
+{
+    content.refresh();
+
+    if (theme != nullptr)
+    {
+        viewport.setColour(juce::ScrollBar::thumbColourId, theme->ringOutline.withAlpha(0.75f));
+        viewport.setColour(juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
         closeX.setXColour(theme->text);
     }
     repaint();
+}
+
+juce::Rectangle<int> SettingsOverlay::getCardBounds()
+{
+    const int cardW = 400, cardH = 480;
+    return { (getWidth() - cardW) / 2, (getHeight() - cardH) / 2, cardW, cardH };
 }
 
 void SettingsOverlay::paint(juce::Graphics& g)
@@ -230,59 +402,33 @@ void SettingsOverlay::paint(juce::Graphics& g)
     g.setColour(theme->ringOutline.withAlpha(0.6f));
     g.drawRoundedRectangle(card.toFloat(), 12.0f, 1.0f);
 
-    int x = card.getX();
-    int y = card.getY();
-    int w = card.getWidth();
+    const int x = card.getX(), y = card.getY(), w = card.getWidth();
 
-    // 英文 Salt 大标题 + 下方中文小字
+    // 英文 Salt 大标题 + 下方小字（小字随语言切换）
     g.setColour(theme->text);
     g.setFont(AppFonts::displayFont(26.0f));
     g.drawText("Settings", x + 20, y + 16, w - 70, 32, juce::Justification::left);
     g.setColour(theme->textDim);
     g.setFont(AppFonts::font(12.0f));
-    g.drawText(U8("设置"), x + 21, y + 50, w - 40, 16, juce::Justification::left);
+    g.drawText(Loc::tr("设置"), x + 21, y + 50, w - 40, 16, juce::Justification::left);
 
-    g.setColour(theme->textDim);
-    g.setFont(AppFonts::font(12.5f));
-    g.drawText(U8("配色主题"), x + 20, y + 72, w - 40, 16, juce::Justification::left);
-    g.drawText(U8("调式主音"), x + 20, y + 124, w - 40, 16, juce::Justification::left);
-    g.drawText(U8("模式"), x + 20, y + 176, w - 40, 16, juce::Justification::left);
-    g.drawText(U8("音程"), x + 20, y + 228, w - 40, 16, juce::Justification::left);
-}
-
-juce::Rectangle<int> SettingsOverlay::getCardBounds()
-{
-    const int cardW = 360, cardH = 496;
-    return { (getWidth() - cardW) / 2, (getHeight() - cardH) / 2, cardW, cardH };
+    // 标题与滚动内容之间的细线
+    g.setColour(theme->ringOutline.withAlpha(0.35f));
+    g.drawLine((float) x + 20, (float) y + 70, (float) x + w - 20, (float) y + 70, 1.0f);
 }
 
 void SettingsOverlay::resized()
 {
     auto card = getCardBounds();
-    int x = card.getX() + 20;
-    int w = card.getWidth() - 40;
-    int y = card.getY();
 
-    closeX.setBounds(x + w - 30, y + 14, 30, 30);
+    closeX.setBounds(card.getRight() - 46, card.getY() + 14, 30, 30);
 
-    themeBox.setBounds(x, y + 90, w, 26);
-    keyBox.setBounds(x, y + 142, w, 26);
-    modeBox.setBounds(x, y + 194, w, 26);
-    circleBox.setBounds(x, y + 246, w, 26);
+    viewport.setBounds(card.getX() + 20, card.getY() + 76,
+                       card.getWidth() - 40, card.getHeight() - 92);
 
-    int tgY = y + 288;
-    replaceToggle.setBounds(x, tgY, w, 22);
-    flatsToggle.setBounds(x, tgY + 26, w, 22);
-    passToggle.setBounds(x, tgY + 52, w, 22);
-    sidebarToggle.setBounds(x, tgY + 78, w, 22);
-
-    tdButton.setBounds(x, y + 400, w, 28);
-
-    // 两个按钮同一行，各占一半，中间留间距
-    int btnY = y + 444;
-    int half = (w - 10) / 2;
-    aboutButton.setBounds(x, btnY, half, 32);
-    clearButton.setBounds(x + half + 10, btnY, half, 32);
+    const int h = content.getContentHeight();
+    content.setSize(viewport.getWidth(), h);
+    content.setSize(viewport.getMaximumVisibleWidth(), h);
 }
 
 void SettingsOverlay::mouseUp(const juce::MouseEvent& e)
@@ -304,8 +450,14 @@ AboutOverlay::AboutOverlay(const Theme*& t,
 
 juce::Rectangle<int> AboutOverlay::getCardBounds()
 {
-    const int cardW = 380, cardH = 360;
+    const int cardW = 420, cardH = 250;
     return { (getWidth() - cardW) / 2, (getHeight() - cardH) / 2, cardW, cardH };
+}
+
+juce::Rectangle<int> AboutOverlay::getLinkBounds()
+{
+    auto card = getCardBounds();
+    return { card.getX() + 24, card.getY() + 92, card.getWidth() - 48, 22 };
 }
 
 void AboutOverlay::paint(juce::Graphics& g)
@@ -319,60 +471,52 @@ void AboutOverlay::paint(juce::Graphics& g)
     g.setColour(theme->ringOutline.withAlpha(0.6f));
     g.drawRoundedRectangle(card.toFloat(), 12.0f, 1.0f);
 
-    int x = card.getX();
-    int y = card.getY();
-    int w = card.getWidth();
+    const int x = card.getX(), y = card.getY(), w = card.getWidth();
 
-    // 英文 Salt 大标题（可点击触发彩蛋）+ 中文小字
+    // 第一行：产品名 + 版本号
+    auto titleFont = AppFonts::displayFont(28.0f);
     g.setColour(theme->text);
-    g.setFont(AppFonts::displayFont(28.0f));
-    g.drawText("CircleChord", x + 22, y + 22, w - 70, 34, juce::Justification::left);
+    g.setFont(titleFont);
+    g.drawText("CircleChord", x + 24, y + 22, w - 48, 34, juce::Justification::left);
+
+    float titleW = titleFont.getStringWidthFloat("CircleChord");
     g.setColour(theme->textDim);
-    g.setFont(AppFonts::font(12.0f));
-    g.drawText(U8("五度圈和弦检测"), x + 23, y + 58, w - 44, 16, juce::Justification::left);
-
-    // 分隔线
-    g.setColour(theme->ringOutline.withAlpha(0.5f));
-    g.drawLine((float) x + 22, (float) y + 88, (float) x + w - 22, (float) y + 88, 1.0f);
-
-    g.setColour(theme->text);
-    g.setFont(AppFonts::font(14.5f, true));
-    g.drawText("Version " + juce::String(JucePlugin_VersionString),
-               x + 22, y + 104, w - 44, 22, juce::Justification::left);
     g.setFont(AppFonts::font(14.0f));
-    g.drawText("By zlsslz", x + 22, y + 132, w - 44, 22, juce::Justification::left);
+    g.drawText(juce::String(JucePlugin_VersionString),
+               x + 24 + (int) titleW + 10, y + 33, 100, 20, juce::Justification::left);
 
-    // 第二分隔线
-    g.setColour(theme->ringOutline.withAlpha(0.5f));
-    g.drawLine((float) x + 22, (float) y + 166, (float) x + w - 22, (float) y + 166, 1.0f);
+    // 第二行：作者
+    g.setColour(theme->textDim);
+    g.setFont(AppFonts::font(13.5f));
+    g.drawText("By zlsslz", x + 24, y + 62, w - 48, 20, juce::Justification::left);
 
-    // 编写方式
-    g.setColour(theme->text);
-    g.setFont(AppFonts::font(13.5f, true));
-    g.drawText(U8("编写方式"), x + 22, y + 178, w - 44, 20, juce::Justification::left);
+    // 第三行：GitHub 链接（可点击跳转）
+    auto link = getLinkBounds();
+    juce::String linkText = Loc::tr("GitHub 链接：") + "https://github.com/zlsslz/CircleChord";
+    juce::Font linkFont = AppFonts::font(13.0f);
+
+    g.setColour(theme->accent);
+    g.setFont(linkFont);
+    g.drawText(linkText, link, juce::Justification::left, false);
+
+    float lw = juce::jmin(linkFont.getStringWidthFloat(linkText), (float) link.getWidth());
+    float ly = (float) link.getBottom() - 4.0f;
+    g.setColour(theme->accent.withAlpha(0.55f));
+    g.drawLine((float) link.getX(), ly, (float) link.getX() + lw, ly, 1.0f);
+
+    // 许可说明
     g.setColour(theme->textDim);
     g.setFont(AppFonts::font(12.5f));
-    g.drawText(U8("基于 JUCE 7 框架，以 C++ 编写"), x + 22, y + 206, w - 44, 18, juce::Justification::left);
-    g.drawText(U8("MSVC 编译，提供 VST3 与 Standalone"), x + 22, y + 228, w - 44, 18, juce::Justification::left);
-
-    // 第三分隔线
-    g.setColour(theme->ringOutline.withAlpha(0.5f));
-    g.drawLine((float) x + 22, (float) y + 258, (float) x + w - 22, (float) y + 258, 1.0f);
-
-    // 开源协议
-    g.setColour(theme->text);
-    g.setFont(AppFonts::font(13.5f, true));
-    g.drawText(U8("开源协议"), x + 22, y + 270, w - 44, 20, juce::Justification::left);
-    g.setColour(theme->textDim);
-    g.setFont(AppFonts::font(12.5f));
-    g.drawText("GNU General Public License v3.0 (GPLv3)", x + 22, y + 298, w - 44, 18, juce::Justification::left);
-    g.drawText(U8("源码可自由使用、修改与再分发"), x + 22, y + 320, w - 44, 18, juce::Justification::left);
+    g.drawFittedText(Loc::tr("本项目基于 GNU General Public License v3.0 发布。"),
+                     x + 24, y + 128, w - 48, 34, juce::Justification::topLeft, 2);
+    g.drawFittedText(Loc::tr("本项目构建于 JUCE 框架之上，JUCE 采用商业或 GPL v3 双许可。"),
+                     x + 24, y + 170, w - 48, 34, juce::Justification::topLeft, 2);
 }
 
 void AboutOverlay::resized()
 {
     auto card = getCardBounds();
-    closeX.setBounds(card.getRight() - 50, card.getY() + 14, 30, 30);
+    closeX.setBounds(card.getRight() - 46, card.getY() + 14, 30, 30);
 }
 
 void AboutOverlay::mouseUp(const juce::MouseEvent& e)
@@ -383,11 +527,25 @@ void AboutOverlay::mouseUp(const juce::MouseEvent& e)
         if (onRequestClose) onRequestClose();
         return;
     }
+
+    // 点击 GitHub 链接：用默认浏览器打开
+    if (getLinkBounds().contains(e.getPosition()))
+    {
+        juce::URL("https://github.com/zlsslz/CircleChord").launchInDefaultBrowser();
+        return;
+    }
+
     // 点击标题区域触发彩蛋
-    juce::Rectangle<int> titleArea(card.getX() + 22, card.getY() + 22,
-                                   card.getWidth() - 70, 34);
+    juce::Rectangle<int> titleArea(card.getX() + 24, card.getY() + 22, 260, 34);
     if (titleArea.contains(e.getPosition()) && onTitleClick)
         onTitleClick();
+}
+
+void AboutOverlay::mouseMove(const juce::MouseEvent& e)
+{
+    setMouseCursor(getLinkBounds().contains(e.getPosition())
+                       ? juce::MouseCursor::PointingHandCursor
+                       : juce::MouseCursor::NormalCursor);
 }
 
 // ---------------- TdOverlay ----------------
@@ -395,15 +553,9 @@ TdOverlay::TdOverlay(CircleChordProcessor& p, const Theme*& t,
                      std::function<void()> changedCb,
                      std::function<void()> closeCb)
     : proc(p), theme(t), on3dChanged(std::move(changedCb)),
-      onRequestClose(std::move(closeCb)),
-      enableToggle(U8("启用 3D 倾斜")),
-      highlightToggle(U8("高光")),
-      thicknessToggle(U8("厚度"))
+      onRequestClose(std::move(closeCb))
 {
     strengthBox.setLookAndFeel(&laf);
-    strengthBox.addItem(U8("低"), 1);
-    strengthBox.addItem(U8("中"), 2);
-    strengthBox.addItem(U8("高"), 3);
     strengthBox.onChange = [this]
     {
         if (strengthBox.getSelectedId() >= 1)
@@ -444,7 +596,22 @@ TdOverlay::TdOverlay(CircleChordProcessor& p, const Theme*& t,
     closeX.onClick = [this] { if (onRequestClose) onRequestClose(); };
     addAndMakeVisible(closeX);
 
+    rebuildTexts();
+}
+
+void TdOverlay::rebuildTexts()
+{
+    strengthBox.clear(juce::dontSendNotification);
+    strengthBox.addItem(Loc::tr("低"), 1);
+    strengthBox.addItem(Loc::tr("中"), 2);
+    strengthBox.addItem(Loc::tr("高"), 3);
+
+    enableToggle.setButtonText(Loc::tr("启用 3D 倾斜"));
+    highlightToggle.setButtonText(Loc::tr("高光"));
+    thicknessToggle.setButtonText(Loc::tr("厚度"));
+
     syncControls();
+    repaint();
 }
 
 void TdOverlay::syncControls()
@@ -498,11 +665,11 @@ void TdOverlay::paint(juce::Graphics& g)
     g.drawText("3D", x + 20, y + 16, w - 70, 32, juce::Justification::left);
     g.setColour(theme->textDim);
     g.setFont(AppFonts::font(12.0f));
-    g.drawText(U8("3D 倾斜效果"), x + 21, y + 50, w - 40, 16, juce::Justification::left);
+    g.drawText(Loc::tr("3D 倾斜效果"), x + 21, y + 50, w - 40, 16, juce::Justification::left);
 
     g.setColour(theme->textDim);
     g.setFont(AppFonts::font(12.5f));
-    g.drawText(U8("倾斜强度"), x + 20, y + 112, w - 40, 16, juce::Justification::left);
+    g.drawText(Loc::tr("倾斜强度"), x + 20, y + 112, w - 40, 16, juce::Justification::left);
 }
 
 juce::Rectangle<int> TdOverlay::getCardBounds()
@@ -564,6 +731,7 @@ void CircleChordEditor::openSettings()
         [this] { applyTheme(); },
         [this] { openAbout(); },
         [this] { openTd(); },
+        [this] { applyLanguage(); },
         [this] { closeSettings(); });
     settingsOverlay->setBounds(getLocalBounds());
     addAndMakeVisible(settingsOverlay.get());
@@ -626,6 +794,8 @@ void CircleChordEditor::applyTheme()
     theme = &ThemeManager::themes()[idx];
     useFlats = processor.getUseFlats();
 
+    Loc::set(processor.getLanguage());   // 语言全局状态（文案在 paint 中读取）
+
     // 折叠侧边栏时窗口收窄到仅容纳圈（圈位置/尺寸不变，避免跳动）
     bool collapsed = processor.getSidebarCollapsed();
     setSize(collapsed ? 498 : 720, 540);
@@ -641,6 +811,7 @@ void CircleChordEditor::applyTheme()
                                processor.getMelodyTimeMs());
     circle.set3d(processor.get3dEnabled(), processor.get3dStrength(),
                  processor.get3dHighlight(), processor.get3dThickness());
+    circle.setArrow(processor.getArrowEnabled(), processor.getArrowColorMode());
 
     gearButton.setDark(theme->dark);
 
@@ -652,14 +823,35 @@ void CircleChordEditor::applyTheme()
     repaint();
 }
 
+// 语言切换：更新全局语言、重设所有打开中的弹窗文案并整体重绘
+void CircleChordEditor::applyLanguage()
+{
+    Loc::set(processor.getLanguage());
+
+    if (settingsOverlay != nullptr)
+        settingsOverlay->rebuildTexts();
+    if (tdOverlay != nullptr)
+        tdOverlay->rebuildTexts();
+    if (aboutOverlay != nullptr)
+        aboutOverlay->rebuildTexts();
+
+    circle.setArrow(processor.getArrowEnabled(), processor.getArrowColorMode());
+    circle.repaint();
+    historyPanel.repaint();
+    repaint();
+}
+
 void CircleChordEditor::timerCallback()
 {
+    Loc::set(processor.getLanguage());
+
     useFlats = processor.getUseFlats();
     circle.setUseFlats(useFlats);
     circle.setCurrentChord(processor.getChordSnapshot());
     circle.setKey(processor.getKey());
     circle.setCircleMode(processor.getCircleMode());
     circle.setPlayMode(processor.getPlayMode());
+    circle.setArrow(processor.getArrowEnabled(), processor.getArrowColorMode());
     circle.setMelodyTransition(processor.getMelodyPrevPc(),
                                processor.getMelodyCurrPc(),
                                processor.getMelodyTimeMs());
@@ -696,13 +888,13 @@ void CircleChordEditor::paint(juce::Graphics& g)
 
     g.setColour(theme->text);
     g.setFont(AppFonts::font(15.0f, true));
-    g.drawText(U8("当前音符"), px, 356, pw, 22, juce::Justification::left);
+    g.drawText(Loc::tr("当前音符"), px, 356, pw, 22, juce::Justification::left);
 
     if (notes.empty())
     {
         g.setColour(theme->textDim);
         g.setFont(AppFonts::font(13.0f));
-        g.drawText(U8("暂无发声音符"), px, 392, pw, 24, juce::Justification::left);
+        g.drawText(Loc::tr("暂无发声音符"), px, 392, pw, 24, juce::Justification::left);
     }
     else
     {
@@ -715,8 +907,8 @@ void CircleChordEditor::paint(juce::Graphics& g)
 
         g.setColour(theme->textDim);
         g.setFont(AppFonts::font(12.0f));
-        g.drawText(U8("活动: ") + juce::String(notes.size())
-                   + U8("   音高: ") + juce::String(processor.getChordSnapshot().tonePcs.size()),
+        g.drawText(Loc::tr("活动: ") + juce::String(notes.size())
+                   + "   " + Loc::tr("音高: ") + juce::String(processor.getChordSnapshot().tonePcs.size()),
                    px, 422, pw, 22, juce::Justification::left);
 
         auto snap = processor.getChordSnapshot();

@@ -88,6 +88,9 @@ public:
     void setMelodyTransition(int prevPc, int currPc, double timeMs);
     void set3d(bool enabled, int strength, bool highlight, bool thickness);
 
+    // 进行箭头：开关 + 配色模式（0=跟随主题，1=彩色）
+    void setArrow(bool enabled, int colorMode);
+
     // 固定频率（30Hz）推进动画状态，与 paint 解耦，避免重绘频率波动导致抽搐
     void updateAnimation();
 
@@ -110,6 +113,9 @@ private:
     int tdStrength = 1;
     bool tdHighlight = false;
     bool tdThickness = false;
+
+    bool arrowEnabled = true;
+    int arrowColorMode = 1;
 
     float smoothPhi = 0.0f;
     bool hasPhi = false;

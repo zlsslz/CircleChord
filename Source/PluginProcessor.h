@@ -49,6 +49,9 @@ public:
     int get3dStrength() const;   // 倾斜强度 0..2
     bool get3dHighlight() const;
     bool get3dThickness() const;
+    bool getArrowEnabled() const;    // 是否显示进行箭头
+    int getArrowColorMode() const;   // 0=跟随主题，1=彩色
+    int getLanguage() const;         // 0=中文，1=English
     int getMelodyPrevPc() const { return melodyPrevPc; }
     int getMelodyCurrPc() const { return melodyCurrPc; }
     double getMelodyTimeMs() const { return melodyTimeMs; }
@@ -64,6 +67,9 @@ public:
     void set3dStrength(int v);
     void set3dHighlight(bool v);
     void set3dThickness(bool v);
+    void setArrowEnabled(bool v);
+    void setArrowColorMode(int v);
+    void setLanguage(int v);
 
     std::vector<int> getActiveNotesSnapshot() const;
 
@@ -89,6 +95,9 @@ private:
     juce::AudioParameterInt* tdStrengthParam = nullptr;
     juce::AudioParameterBool* tdHighlightParam = nullptr;
     juce::AudioParameterBool* tdThicknessParam = nullptr;
+    juce::AudioParameterBool* arrowEnabledParam = nullptr;
+    juce::AudioParameterInt* arrowColorParam = nullptr;
+    juce::AudioParameterInt* languageParam = nullptr;
 
     // 旋律模式单音过渡状态
     int melodyPrevPc = -1;

@@ -1,0 +1,79 @@
+#include "Localization.h"
+
+#include <cstring>
+
+namespace Loc
+{
+    static int currentLang = Chinese;
+
+    struct Entry { const char* zh; const char* en; };
+
+    // 中文原文 → 英文译文对照表
+    static const Entry entries[] =
+    {
+        // ---- 设置卡片 ----
+        { "设置",           "" },
+        { "配色主题",       "Theme" },
+        { "调式主音",       "Key" },
+        { "模式",           "Mode" },
+        { "音程",           "Circle" },
+        { "语言",           "Language" },
+        { "进行箭头",       "Progression arrow" },
+        { "显示进行箭头",   "Show progression arrow" },
+        { "箭头颜色",       "Arrow color" },
+        { "跟随主题",       "Follow theme" },
+        { "彩色",           "Colorful" },
+        { "按住合并",       "Merge while holding" },
+        { "使用降号（b / #）", "Use flats (b) or sharps (#)" },
+        { "MIDI 透传",      "MIDI passthrough" },
+        { "折叠侧边栏",     "Collapse sidebar" },
+        { "3D 设置",        "3D settings" },
+        { "清空和弦记录",   "Clear chord history" },
+        { "关于",           "About" },
+        { "无（不高亮）",   "None" },
+        { "半度",           "Chromatic" },
+        { "五度",           "Fifths" },
+        { "和弦模式",       "Chord mode" },
+        { "旋律模式",       "Melody mode" },
+
+        // ---- 3D 设置卡片 ----
+        { "3D 倾斜效果",    "3D tilt effect" },
+        { "启用 3D 倾斜",   "Enable 3D tilt" },
+        { "高光",           "Highlight" },
+        { "厚度",           "Thickness" },
+        { "倾斜强度",       "Tilt strength" },
+        { "低",             "Low" },
+        { "中",             "Medium" },
+        { "高",             "High" },
+
+        // ---- 主界面 ----
+        { "和弦进行",       "Chords Progression" },
+        { "弹奏和弦后在此显示", "Play chords to see them here" },
+        { "当前音符",       "Current Notes" },
+        { "暂无发声音符",   "No notes playing" },
+        { "活动: ",         "Active: " },
+        { "音高: ",         "Tones: " },
+
+        // ---- 关于 ----
+        { "五度圈和弦检测", "Chord detection on the circle" },
+        { "GitHub 链接：",  "GitHub: " },
+        { "本项目基于 GNU General Public License v3.0 发布。",
+          "This project is released under the GNU General Public License v3.0." },
+        { "本项目构建于 JUCE 框架之上，JUCE 采用商业或 GPL v3 双许可。",
+          "Built on the JUCE framework, which is dual-licensed under commercial or GPL v3 terms." },
+    };
+
+    void set(int lang) { currentLang = (lang == English) ? English : Chinese; }
+    int get() { return currentLang; }
+
+    juce::String tr(const char* zhKey)
+    {
+        if (currentLang == English)
+        {
+            for (const auto& e : entries)
+                if (std::strcmp(e.zh, zhKey) == 0)
+                    return juce::String::fromUTF8(e.en);
+        }
+        return juce::String::fromUTF8(zhKey);
+    }
+}

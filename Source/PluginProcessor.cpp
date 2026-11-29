@@ -18,6 +18,9 @@ CircleChordProcessor::CircleChordProcessor()
     addParameter(tdStrengthParam = new juce::AudioParameterInt({ "3dStrength" }, "3D strength", 0, 2, 1));
     addParameter(tdHighlightParam = new juce::AudioParameterBool({ "3dHighlight" }, "3D highlight", false));
     addParameter(tdThicknessParam = new juce::AudioParameterBool({ "3dThickness" }, "3D thickness", false));
+    addParameter(arrowEnabledParam = new juce::AudioParameterBool({ "arrowEnabled" }, "Show arrow", true));
+    addParameter(arrowColorParam = new juce::AudioParameterInt({ "arrowColorMode" }, "Arrow color", 0, 1, 1));
+    addParameter(languageParam = new juce::AudioParameterInt({ "language" }, "Language", 0, 1, 0));
 }
 
 void CircleChordProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -119,6 +122,9 @@ bool CircleChordProcessor::get3dEnabled() const { return tdParam->get(); }
 int CircleChordProcessor::get3dStrength() const { return tdStrengthParam->get(); }
 bool CircleChordProcessor::get3dHighlight() const { return tdHighlightParam->get(); }
 bool CircleChordProcessor::get3dThickness() const { return tdThicknessParam->get(); }
+bool CircleChordProcessor::getArrowEnabled() const { return arrowEnabledParam->get(); }
+int CircleChordProcessor::getArrowColorMode() const { return arrowColorParam->get(); }
+int CircleChordProcessor::getLanguage() const { return languageParam->get(); }
 void CircleChordProcessor::setThemeIndex(int v) { *themeParam = v; }
 void CircleChordProcessor::setUseFlats(bool v) { *flatsParam = v; }
 void CircleChordProcessor::setPassthrough(bool v) { *passthroughParam = v; }
@@ -131,6 +137,9 @@ void CircleChordProcessor::set3dEnabled(bool v) { *tdParam = v; }
 void CircleChordProcessor::set3dStrength(int v) { *tdStrengthParam = v; }
 void CircleChordProcessor::set3dHighlight(bool v) { *tdHighlightParam = v; }
 void CircleChordProcessor::set3dThickness(bool v) { *tdThicknessParam = v; }
+void CircleChordProcessor::setArrowEnabled(bool v) { *arrowEnabledParam = v; }
+void CircleChordProcessor::setArrowColorMode(int v) { *arrowColorParam = v; }
+void CircleChordProcessor::setLanguage(int v) { *languageParam = v; }
 
 void CircleChordProcessor::getStateInformation(juce::MemoryBlock& dest)
 {
@@ -147,6 +156,9 @@ void CircleChordProcessor::getStateInformation(juce::MemoryBlock& dest)
     xml.setAttribute("3dStrength", get3dStrength());
     xml.setAttribute("3dHighlight", get3dHighlight());
     xml.setAttribute("3dThickness", get3dThickness());
+    xml.setAttribute("arrowEnabled", getArrowEnabled());
+    xml.setAttribute("arrowColorMode", getArrowColorMode());
+    xml.setAttribute("language", getLanguage());
     copyXmlToBinary(xml, dest);
 }
 
@@ -166,6 +178,9 @@ void CircleChordProcessor::setStateInformation(const void* data, int size)
         set3dStrength(xml->getIntAttribute("3dStrength", 1));
         set3dHighlight(xml->getBoolAttribute("3dHighlight", false));
         set3dThickness(xml->getBoolAttribute("3dThickness", false));
+        setArrowEnabled(xml->getBoolAttribute("arrowEnabled", true));
+        setArrowColorMode(xml->getIntAttribute("arrowColorMode", 1));
+        setLanguage(xml->getIntAttribute("language", 0));
     }
 }
 
