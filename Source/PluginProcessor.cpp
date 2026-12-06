@@ -9,7 +9,7 @@ CircleChordProcessor::CircleChordProcessor()
                                                           (int) ThemeManager::themes().size() - 1, 0));
     addParameter(flatsParam = new juce::AudioParameterBool({ "flats" }, "Use flats", false));
     addParameter(passthroughParam = new juce::AudioParameterBool({ "passthrough" }, "MIDI passthrough", true));
-    addParameter(keyParam = new juce::AudioParameterInt({ "key" }, "Key", 0, 11, 0));
+    addParameter(keyParam = new juce::AudioParameterInt({ "key" }, "Key", 0, 12, 1));
     addParameter(replaceParam = new juce::AudioParameterBool({ "replaceOnHold" }, "Replace on hold", true));
     addParameter(circleModeParam = new juce::AudioParameterInt({ "circleMode" }, "Circle mode", 0, 1, 1));
     addParameter(playModeParam = new juce::AudioParameterInt({ "playMode" }, "Play mode", 0, 1, 0));
@@ -21,6 +21,7 @@ CircleChordProcessor::CircleChordProcessor()
     addParameter(arrowEnabledParam = new juce::AudioParameterBool({ "arrowEnabled" }, "Show arrow", true));
     addParameter(arrowColorParam = new juce::AudioParameterInt({ "arrowColorMode" }, "Arrow color", 0, 1, 1));
     addParameter(languageParam = new juce::AudioParameterInt({ "language" }, "Language", 0, 1, 0));
+    addParameter(chordNotationParam = new juce::AudioParameterInt({ "chordNotation" }, "Chord notation", 0, 1, 0));
 }
 
 void CircleChordProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -113,7 +114,7 @@ std::vector<int> CircleChordProcessor::getActiveNotesSnapshot() const
 int CircleChordProcessor::getThemeIndex() const { return themeParam->get(); }
 bool CircleChordProcessor::getUseFlats() const { return flatsParam->get(); }
 bool CircleChordProcessor::getPassthrough() const { return passthroughParam->get(); }
-int CircleChordProcessor::getKey() const { return keyParam->get(); }
+int CircleChordProcessor::getKey() const { return keyParam->get() - 1; }
 bool CircleChordProcessor::getReplaceOnHold() const { return replaceParam->get(); }
 int CircleChordProcessor::getCircleMode() const { return circleModeParam->get(); }
 int CircleChordProcessor::getPlayMode() const { return playModeParam->get(); }
@@ -125,10 +126,11 @@ bool CircleChordProcessor::get3dThickness() const { return tdThicknessParam->get
 bool CircleChordProcessor::getArrowEnabled() const { return arrowEnabledParam->get(); }
 int CircleChordProcessor::getArrowColorMode() const { return arrowColorParam->get(); }
 int CircleChordProcessor::getLanguage() const { return languageParam->get(); }
+int CircleChordProcessor::getChordNotation() const { return chordNotationParam->get(); }
 void CircleChordProcessor::setThemeIndex(int v) { *themeParam = v; }
 void CircleChordProcessor::setUseFlats(bool v) { *flatsParam = v; }
 void CircleChordProcessor::setPassthrough(bool v) { *passthroughParam = v; }
-void CircleChordProcessor::setKey(int v) { *keyParam = v; }
+void CircleChordProcessor::setKey(int v) { *keyParam = juce::jlimit(0, 12, v + 1); }
 void CircleChordProcessor::setReplaceOnHold(bool v) { *replaceParam = v; }
 void CircleChordProcessor::setCircleMode(int v) { *circleModeParam = v; }
 void CircleChordProcessor::setPlayMode(int v) { *playModeParam = v; }
@@ -140,6 +142,7 @@ void CircleChordProcessor::set3dThickness(bool v) { *tdThicknessParam = v; }
 void CircleChordProcessor::setArrowEnabled(bool v) { *arrowEnabledParam = v; }
 void CircleChordProcessor::setArrowColorMode(int v) { *arrowColorParam = v; }
 void CircleChordProcessor::setLanguage(int v) { *languageParam = v; }
+void CircleChordProcessor::setChordNotation(int v) { *chordNotationParam = v; }
 
 void CircleChordProcessor::getStateInformation(juce::MemoryBlock& dest)
 {
@@ -147,7 +150,8 @@ void CircleChordProcessor::getStateInformation(juce::MemoryBlock& dest)
     xml.setAttribute("theme", getThemeIndex());
     xml.setAttribute("flats", getUseFlats());
     xml.setAttribute("passthrough", getPassthrough());
-    xml.setAttribute("key", getKey());
+    xml.setAttribute("keySel", getKey() + 1);   // 0=无，1..12=C..B
+    xml.setAttribute("chordNotation", getChordNotation());
     xml.setAttribute("replaceOnHold", getReplaceOnHold());
     xml.setAttribute("circleMode", getCircleMode());
     xml.setAttribute("playMode", getPlayMode());
@@ -169,7 +173,11 @@ void CircleChordProcessor::setStateInformation(const void* data, int size)
         setThemeIndex(xml->getIntAttribute("theme", 0));
         setUseFlats(xml->getBoolAttribute("flats", false));
         setPassthrough(xml->getBoolAttribute("passthrough", true));
-        setKey(xml->getIntAttribute("key", 0));
+        // 旧存档只有 key(0..11)，没有 keySel；迁移到“0=无”的新编号
+        const int keySel = xml->hasAttribute("keySel")
+                             ? xml->getIntAttribute("keySel", 1)
+                             : xml->getIntAttribute("key", 0) + 1;
+        setKey(keySel - 1);
         setReplaceOnHold(xml->getBoolAttribute("replaceOnHold", true));
         setCircleMode(xml->getIntAttribute("circleMode", 1));
         setPlayMode(xml->getIntAttribute("playMode", 0));
@@ -181,6 +189,7 @@ void CircleChordProcessor::setStateInformation(const void* data, int size)
         setArrowEnabled(xml->getBoolAttribute("arrowEnabled", true));
         setArrowColorMode(xml->getIntAttribute("arrowColorMode", 1));
         setLanguage(xml->getIntAttribute("language", 0));
+        setChordNotation(xml->getIntAttribute("chordNotation", 0));
     }
 }
 

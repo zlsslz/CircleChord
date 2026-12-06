@@ -40,7 +40,8 @@ public:
     int getThemeIndex() const;
     bool getUseFlats() const;
     bool getPassthrough() const;
-    int getKey() const;
+    int getKey() const;          // -1=无（按 C 处理），0..11=C..B
+    int getChordNotation() const; // 0=音名，1=级数
     bool getReplaceOnHold() const;
     int getCircleMode() const;   // 0=五度圈，1=半度圈
     int getPlayMode() const;     // 0=和弦模式，1=旋律模式
@@ -59,6 +60,7 @@ public:
     void setUseFlats(bool v);
     void setPassthrough(bool v);
     void setKey(int v);
+    void setChordNotation(int v);
     void setReplaceOnHold(bool v);
     void setCircleMode(int v);
     void setPlayMode(int v);
@@ -98,6 +100,7 @@ private:
     juce::AudioParameterBool* arrowEnabledParam = nullptr;
     juce::AudioParameterInt* arrowColorParam = nullptr;
     juce::AudioParameterInt* languageParam = nullptr;
+    juce::AudioParameterInt* chordNotationParam = nullptr;
 
     // 旋律模式单音过渡状态
     int melodyPrevPc = -1;

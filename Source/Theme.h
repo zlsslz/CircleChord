@@ -43,6 +43,12 @@ public:
     static juce::String noteNameWithOctave(int midiNote, bool useFlats);
 
     // 和弦显示名
+    // keyPc: 调式主音（-1 表示“无”，此时级数按 C 计算）
+    // notation: 0=音名，1=级数
     static juce::String chordName(int rootPc, int templateIndex, int bassPc,
-                                  bool inversion, bool useFlats);
+                                  bool inversion, bool useFlats,
+                                  int keyPc = -1, int notation = 0);
+
+    // 和弦级数标记（罗马数字）：以调式主音为 I，如 I / ii7 / vii° / V7 / I/III
+    static juce::String romanDegree(int pc, int keyPc);
 };

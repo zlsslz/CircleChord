@@ -28,7 +28,7 @@ juce_add_plugin(CircleChord
     COMPANY_NAME        "2155"
     PLUGIN_MANUFACTURER_CODE Dbao
     PLUGIN_CODE         Cc01
-    VERSION             0.6.0         # 插件版本号（前导 0，非盈利个人项目）
+    VERSION             0.6.3         # 插件版本号（前导 0，非盈利个人项目）
     FORMATS             VST3 Standalone
     PRODUCT_NAME        "CircleChord"
     IS_SYNTH            TRUE          # 声明为乐器(Synth)：FL Studio 将其放入通道机架、提供钢琴窗并直接接收 MIDI
@@ -41,8 +41,11 @@ juce_add_plugin(CircleChord
 juce_add_binary_data(CircleChordFonts SOURCES
     Assets/wqy.ttf              # 完整文泉驿微米黑：覆盖全部 UI 中文，避免子集缺字
     Assets/Salt-Bold-2.ttf      # 免费商用英文艺术字体(TrueType)：界面标题（CircleChord）
-    Assets/settings_dark.png    # 深色齿轮（浅色主题用）
-    Assets/settings_white.png   # 白色齿轮（深色主题用）
+    # Lucide 图标（ISC / 部分 MIT，见 Assets/icons/LICENSE.txt）：矢量绘制，按主题色上色
+    Assets/icons/settings.svg
+    Assets/icons/copy.svg
+    Assets/icons/save.svg
+    Assets/icons/trash.svg
 )
 
 target_sources(CircleChord PRIVATE

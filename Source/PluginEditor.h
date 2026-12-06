@@ -5,6 +5,7 @@
 #include "CircleOfFifths.h"
 #include "Theme.h"
 #include "AppFonts.h"
+#include "Localization.h"
 
 // 统一按钮/下拉/菜单的中文字体（JUCE 无 TextButton::setFont，靠 LookAndFeel 注入）
 class AppButtonLookAndFeel : public juce::LookAndFeel_V4
@@ -62,51 +63,236 @@ public:
     }
 };
 
-// 自绘的和弦进行历史面板
-class HistoryPanel : public juce::Component
+// 单色 SVG 图标工具：把 currentColor 换成指定颜色（JUCE 对 currentColor 会解析成透明）
+namespace Icons
 {
-public:
-    HistoryPanel(CircleChordProcessor& p, const Theme*& t, bool& flats);
-    void paint(juce::Graphics& g) override;
-    void resized() override {}
-private:
-    CircleChordProcessor& proc;
-    const Theme*& theme;
-    bool& useFlats;
-};
-
-// 右上角齿轮：按主题深浅切换白色/深色透明图标
-class GearButton : public juce::Button
-{
-public:
-    GearButton() : juce::Button(U8("设置"))
+    inline juce::String hexOf (juce::Colour c)
     {
-        darkIcon = juce::ImageFileFormat::loadFrom(BinaryData::settings_dark_png,
-                                                   BinaryData::settings_dark_pngSize);
-        whiteIcon = juce::ImageFileFormat::loadFrom(BinaryData::settings_white_png,
-                                                    BinaryData::settings_white_pngSize);
-        setClickingTogglesState(false);
+        return "#" + juce::String::toHexString ((int) c.getRed()).paddedLeft ('0', 2)
+                   + juce::String::toHexString ((int) c.getGreen()).paddedLeft ('0', 2)
+                   + juce::String::toHexString ((int) c.getBlue()).paddedLeft ('0', 2);
     }
 
-    void setDark(bool d) { isDark = d; repaint(); }
+    inline std::unique_ptr<juce::Drawable> tinted (const void* data, size_t dataSize, juce::Colour c)
+    {
+        std::unique_ptr<juce::Drawable> d;
+
+        if (data != nullptr && dataSize > 0)
+        {
+            auto svg = juce::String::createStringFromData (data, (int) dataSize)
+                           .replace ("currentColor", hexOf (c));
+
+            if (auto xml = juce::XmlDocument::parse (svg))
+                if (xml->hasTagName ("svg"))
+                    d = juce::Drawable::createFromSVG (*xml);
+        }
+
+        if (d != nullptr)
+            d->replaceColour (juce::Colours::black, c);   // 兜底：字面黑色也换掉
+
+        return d;
+    }
+}
+
+// 单色 SVG 图标按钮：矢量绘制（高 DPI 清晰），按主题色重新上色，悬停有淡色底
+class IconButton : public juce::Button
+{
+public:
+    IconButton(const void* svgData, size_t svgDataSize, const juce::String& name)
+        : juce::Button(name), data(svgData), dataSize(svgDataSize)
+    {
+        setClickingTogglesState(false);
+        rebuild();
+    }
+
+    void setIconColour(juce::Colour c)
+    {
+        if (c == iconColour) return;
+        iconColour = c;
+        rebuild();
+        repaint();
+    }
+
+    void setIconSize(float px) { iconSize = px; repaint(); }
 
     void paintButton(juce::Graphics& g, bool over, bool down) override
     {
         auto b = getLocalBounds().toFloat();
         if (over || down)
         {
-            g.setColour(juce::Colours::white.withAlpha(isDark ? 0.12f : 0.08f));
-            g.fillRoundedRectangle(b, 7.0f);
+            g.setColour(iconColour.withAlpha(down ? 0.20f : 0.10f));
+            g.fillRoundedRectangle(b.reduced(1.0f), 7.0f);
         }
-        const auto& img = isDark ? whiteIcon : darkIcon;
-        if (img.isValid())
-            g.drawImage(img, b.reduced(5.0f),
-                        juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
+        if (drawable != nullptr)
+            drawable->drawWithin(g, b.withSizeKeepingCentre(iconSize, iconSize),
+                                 juce::RectanglePlacement::centred, 1.0f);
     }
 
 private:
-    juce::Image darkIcon, whiteIcon;
-    bool isDark = true;
+    void rebuild()
+    {
+        drawable = Icons::tinted (data, dataSize, iconColour);
+    }
+
+    const void* data;
+    size_t dataSize;
+    std::unique_ptr<juce::Drawable> drawable;
+    juce::Colour iconColour { juce::Colours::white };
+    float iconSize = 18.0f;
+};
+
+// 图标 + 文字的次要按钮（设置里的复制/导出/清空）
+class IconTextButton : public juce::Button
+{
+public:
+    IconTextButton(const void* svgData, size_t svgDataSize, const juce::String& name)
+        : juce::Button(name), data(svgData), dataSize(svgDataSize)
+    {
+        setClickingTogglesState(false);
+        rebuild();
+    }
+
+    void setColours(juce::Colour bg, juce::Colour border, juce::Colour fg)
+    {
+        bgColour = bg;
+        borderColour = border;
+        if (fg != fgColour)
+        {
+            fgColour = fg;
+            rebuild();
+        }
+        repaint();
+    }
+
+    void paintButton(juce::Graphics& g, bool over, bool down) override
+    {
+        auto b = getLocalBounds().toFloat().reduced(0.5f);
+
+        g.setColour(over || down ? bgColour.brighter(down ? 0.05f : 0.12f) : bgColour);
+        g.fillRoundedRectangle(b, 8.0f);
+
+        g.setColour(over ? borderColour.withAlpha(0.85f) : borderColour.withAlpha(0.5f));
+        g.drawRoundedRectangle(b, 8.0f, 1.0f);
+
+        const float iconSize = 18.0f;
+        auto icon = juce::Rectangle<float>(b.getX() + 12.0f,
+                                           b.getCentreY() - iconSize * 0.5f,
+                                           iconSize, iconSize);
+        if (drawable != nullptr)
+            drawable->drawWithin(g, icon, juce::RectanglePlacement::centred, 1.0f);
+
+        g.setColour(fgColour.withAlpha(down ? 0.75f : 1.0f));
+        g.setFont(AppFonts::font(15.0f));
+        g.drawText(getButtonText(),
+                   b.withTrimmedLeft(12.0f + iconSize + 6.0f).withTrimmedRight(8.0f),
+                   juce::Justification::centred, false);
+    }
+
+private:
+    void rebuild() { drawable = Icons::tinted(data, dataSize, fgColour); }
+
+    const void* data;
+    size_t dataSize;
+    std::unique_ptr<juce::Drawable> drawable;
+    juce::Colour bgColour { 0xff2a2f3a }, borderColour { 0xff3a4150 }, fgColour { juce::Colours::white };
+};
+
+// 设置里的迷你和弦进行列表（固定行数，样式与主界面面板一致）
+class MiniProgressionList : public juce::Component, private juce::Timer
+{
+public:
+    MiniProgressionList(CircleChordProcessor& p, const Theme*& t, int rowCount)
+        : proc(p), theme(t), maxRows(rowCount)
+    {
+        setInterceptsMouseClicks(false, false);
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        if (theme == nullptr) return;
+
+        auto b = getLocalBounds().toFloat().reduced(0.5f);
+        g.setColour(theme->button);
+        g.fillRoundedRectangle(b, 8.0f);
+        g.setColour(theme->ringOutline.withAlpha(0.5f));
+        g.drawRoundedRectangle(b, 8.0f, 1.0f);
+
+        auto entries = proc.getHistory().snapshot();
+        const int rowH = 26;
+        const int top = 6;
+        const int start = juce::jmax(0, (int) entries.size() - maxRows);
+        int idx = 0;
+
+        for (int i = (int) entries.size() - 1; i >= start && idx < maxRows; --i, ++idx)
+        {
+            const auto& e = entries[i];
+            const juce::String label = ThemeManager::chordName(e.rootPc, e.templateIndex,
+                                                               e.bassPc, e.inversion,
+                                                               proc.getUseFlats(),
+                                                               proc.getKey(), proc.getChordNotation());
+            const int rowY = top + idx * rowH;
+
+            if (idx == 0)
+            {
+                g.setColour(theme->accent.withAlpha(0.18f));
+                g.fillRoundedRectangle(6.0f, (float) rowY, (float) getWidth() - 12.0f,
+                                       (float) rowH - 4, 6.0f);
+            }
+
+            g.setColour(idx == 0 ? theme->accent : theme->textDim);
+            g.setFont(AppFonts::font(13.0f, idx == 0));
+            g.drawText((i == 0 ? U8("• ") : juce::String(i + 1) + "  ") + label,
+                       12, rowY, getWidth() - 20, rowH - 4, juce::Justification::left);
+        }
+
+        if (entries.empty())
+        {
+            g.setColour(theme->textDim);
+            g.setFont(AppFonts::font(12.5f));
+            g.drawText(Loc::tr("弹奏和弦后在此显示"), getLocalBounds(), juce::Justification::centred);
+        }
+    }
+
+private:
+    void visibilityChanged() override
+    {
+        if (isShowing()) startTimerHz(20);
+        else            stopTimer();
+    }
+
+    void timerCallback() override { repaint(); }
+
+    CircleChordProcessor& proc;
+    const Theme*& theme;
+    int maxRows;
+};
+
+using ConfirmRequest = std::function<void (std::function<void()>)>;   // 请求二次确认，参数是确认后执行的动作
+
+// 自绘的和弦进行历史面板（底部带复制/导出）
+class HistoryPanel : public juce::Component
+{
+public:
+    HistoryPanel(CircleChordProcessor& p, const Theme*& t, bool& flats, ConfirmRequest confirm);
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    void refresh();      // 主题/语言变化后刷新按钮样式与文案
+
+private:
+    CircleChordProcessor& proc;
+    const Theme*& theme;
+    bool& useFlats;
+    ConfirmRequest confirmRequest;
+
+    IconButton copyButton   { BinaryData::copy_svg,   BinaryData::copy_svgSize,   U8("复制") };
+    IconButton exportButton { BinaryData::save_svg,   BinaryData::save_svgSize,   U8("导出") };
+    IconButton clearButton  { BinaryData::trash_svg,  BinaryData::trash_svgSize,  U8("清空") };
+    std::unique_ptr<juce::FileChooser> fileChooser;
+
+    juce::String toast;
+    double toastUntilMs = 0.0;
+
+    void showToast(const juce::String& text);
 };
 
 // 通用右上角 X 关闭按钮
@@ -143,7 +329,8 @@ public:
                     std::function<void()> changedCb,
                     std::function<void()> openAboutCb,
                     std::function<void()> openTdCb,
-                    std::function<void()> languageChangedCb);
+                    std::function<void()> languageChangedCb,
+                    ConfirmRequest confirm);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -170,17 +357,26 @@ private:
 
     AppButtonLookAndFeel laf;
 
-    juce::ComboBox themeBox, keyBox, modeBox, circleBox, langBox, arrowColorBox;
+    juce::ComboBox themeBox, keyBox, modeBox, circleBox, notationBox, langBox, arrowColorBox;
     juce::ToggleButton arrowToggle, replaceToggle, flatsToggle, passToggle, sidebarToggle;
-    juce::TextButton tdButton, clearButton, aboutButton;
+    juce::TextButton tdButton, aboutButton;
+    IconTextButton progCopyBtn { BinaryData::copy_svg,  BinaryData::copy_svgSize,  U8("复制") };
+    IconTextButton progExportBtn { BinaryData::save_svg, BinaryData::save_svgSize, U8("导出") };
+    IconTextButton progClearBtn { BinaryData::trash_svg, BinaryData::trash_svgSize, U8("清空") };
+    MiniProgressionList miniList;
+    std::unique_ptr<juce::FileChooser> progChooser;
+    juce::String progStatus;
+    ConfirmRequest confirmRequest;
+
+    void setProgStatus(const juce::String& text);
 
     // 纵向布局（paint 与 resized 共用，避免两处坐标不一致）
     struct Layout
     {
         int themeLblY, themeBoxY, keyLblY, keyBoxY, modeLblY, modeBoxY;
-        int circleLblY, circleBoxY, langLblY, langBoxY;
+        int circleLblY, circleBoxY, notationLblY, notationBoxY, langLblY, langBoxY;
         int sep1Y, arrowLblY, arrowTglY, arrowColorLblY, arrowColorBoxY, sep2Y;
-        int replaceY, tdBtnY, btnRowY, contentH;
+        int replaceY, sep3Y, progLblY, progBoxY, progBoxH, progStatusY, tdBtnY, btnRowY, contentH;
     } lay;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SettingsContent)
@@ -195,7 +391,8 @@ public:
                     std::function<void()> onOpenAbout,
                     std::function<void()> onOpenTd,
                     std::function<void()> onLanguageChanged,
-                    std::function<void()> onRequestClose);
+                    std::function<void()> onRequestClose,
+                    ConfirmRequest confirm);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -213,6 +410,7 @@ private:
     std::function<void()> onOpenTd;
     std::function<void()> onLanguageChanged;
     std::function<void()> onRequestClose;
+    ConfirmRequest confirmRequest;
 
     SettingsContent content;
     juce::Viewport viewport;
@@ -281,6 +479,37 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AboutOverlay)
 };
 
+// 通用二次确认弹窗（自绘：跟随主题配色 + 项目自带中文字体）
+class ConfirmOverlay : public juce::Component
+{
+public:
+    ConfirmOverlay(const Theme*& t);
+
+    void prepare(const juce::String& title, const juce::String& message,
+                 const juce::String& okText, const juce::String& cancelText,
+                 std::function<void()> onOk);
+
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    void mouseUp(const juce::MouseEvent& e) override;
+    bool keyPressed(const juce::KeyPress& k) override;
+    void refresh();
+    void rebuildTexts() {}   // 文案由 prepare 传入
+
+    std::function<void()> onCancel;
+    std::function<void()> onConfirm;
+
+private:
+    juce::Rectangle<int> getCardBounds();
+
+    const Theme*& theme;
+    AppButtonLookAndFeel laf;
+    juce::TextButton okButton, cancelButton;
+    juce::String titleText, messageText;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ConfirmOverlay)
+};
+
 class CircleChordEditor : public juce::AudioProcessorEditor,
                           private juce::Timer
 {
@@ -301,15 +530,18 @@ private:
     void closeAbout();
     void openTd();
     void closeTd();
+    void showConfirm(std::function<void()> action);   // 清空和弦记录的二次确认
+    void closeConfirm();
 
     CircleChordProcessor& processor;
     CircleOfFifths circle;
     HistoryPanel historyPanel;
-    GearButton gearButton;
+    IconButton gearButton { BinaryData::settings_svg, BinaryData::settings_svgSize, U8("设置") };
 
     std::unique_ptr<SettingsOverlay> settingsOverlay;
     std::unique_ptr<AboutOverlay> aboutOverlay;
     std::unique_ptr<TdOverlay> tdOverlay;
+    std::unique_ptr<ConfirmOverlay> confirmOverlay;
 
     AppButtonLookAndFeel btnLookAndFeel;
 

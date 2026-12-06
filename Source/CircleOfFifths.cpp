@@ -11,6 +11,10 @@ void CircleOfFifths::setHistory(const ChordHistory& h) { history = &h; }
 void CircleOfFifths::setTheme(const Theme& t) { theme = &t; repaint(); }
 void CircleOfFifths::setUseFlats(bool f) { useFlats = f; repaint(); }
 void CircleOfFifths::setKey(int pc) { keyPc = pc; repaint(); }
+void CircleOfFifths::setNotation(int n)
+{
+    if (notation != n) { notation = n; repaint(); }
+}
 void CircleOfFifths::setCircleMode(int m)
 {
     if (circleMode != m) { circleMode = m; repaint(); }
@@ -92,7 +96,21 @@ static juce::Colour transitionColour(int fromPc, int toPc)
     }
 }
 
-float CircleOfFifths::slotAngleDeg(int slot) { return (float) slot * 30.0f; }
+// 调式主音所在的 slot（“无”按 C 计算）
+int CircleOfFifths::rotationAnchorSlot() const
+{
+    const int anchorPc = (keyPc >= 0) ? keyPc : 0;
+    const int s = ThemeManager::pcToSlotForMode(anchorPc, circleMode);
+    return s < 0 ? 0 : s;
+}
+
+// slot 的屏幕方位角：以主音为 0°（12 点），顺时针递增
+float CircleOfFifths::slotAngleDeg(int slot) const
+{
+    if (slot < 0) return 0.0f;
+    const int off = (slot - rotationAnchorSlot() + 12) % 12;
+    return (float) (off * 30);
+}
 
 int CircleOfFifths::activePc() const
 {
@@ -341,7 +359,8 @@ void CircleOfFifths::paint(juce::Graphics& g)
     else
     {
         chordLabel = ThemeManager::chordName(current.rootPc, current.templateIndex,
-                                             current.bassPc, current.isInversion, useFlats);
+                                             current.bassPc, current.isInversion, useFlats,
+                                             keyPc, notation);
         juce::StringArray tones;
         for (int pc : current.tonePcs)
             tones.add(ThemeManager::noteName(pc, useFlats));

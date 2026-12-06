@@ -47,6 +47,26 @@ ChordDetector::ChordDetector()
         { "maj13",  maskFor({0, 4, 7, 11, 14, 21}), 50 },
         { "m13",    maskFor({0, 3, 7, 10, 14, 21}), 50 },
         { "13",     maskFor({0, 4, 7, 10, 14, 21}), 50 },
+
+        // ---- 冷门 / 爵士类和弦（精确命中优先，所以优先级只影响极少数同音符集合的并列） ----
+        { "mMaj7",   maskFor({0, 3, 7, 11}),     60 },  // 小大七
+        { "maj7#5",  maskFor({0, 4, 8, 11}),     55 },  // 增大七
+        { "7#5",     maskFor({0, 4, 8, 10}),     55 },  // 增七
+        { "7b5",     maskFor({0, 4, 6, 10}),     55 },
+        { "m7#5",    maskFor({0, 3, 8, 10}),     50 },
+        { "dimMaj7", maskFor({0, 3, 6, 11}),     50 },  // 减大七
+        { "maj7sus4",maskFor({0, 5, 7, 11}),     50 },
+        { "7sus2",   maskFor({0, 2, 7, 10}),     50 },
+        { "add11",   maskFor({0, 4, 7, 17}),     55 },
+        { "madd11",  maskFor({0, 3, 7, 17}),     50 },
+        { "6/9",     maskFor({0, 4, 7, 9, 14}),  60 },
+        { "m6/9",    maskFor({0, 3, 7, 9, 14}),  50 },
+        { "7b9",     maskFor({0, 4, 7, 10, 13}), 60 },
+        { "7#9",     maskFor({0, 4, 7, 10, 15}), 60 },
+        { "7#11",    maskFor({0, 4, 7, 10, 18}), 55 },
+        { "maj9#11", maskFor({0, 4, 7, 11, 18}), 55 },
+        { "9sus4",   maskFor({0, 5, 7, 10, 14}), 55 },
+        { "m11",     maskFor({0, 3, 7, 10, 14, 17}), 45 },
     };
 }
 
@@ -111,11 +131,30 @@ DetectedChord ChordDetector::detect(const std::vector<int>& activeMidiNotes) con
             int templateTones = countSetBits(tmask);
             int extra = (int) pcs.size() - templateTones;
 
-            // 模板音越多越具体（+），额外音越少越好（-），优先级加权
-            int score = templateTones * 12 - extra * 6 + templates[t].priority;
-            if (extra == 0) score += 10;  // 完全匹配奖励
+            // 精确命中（没有任何多余音）必须绝对优先：
+            // 否则 C E G D 会被优先级更高的 C 大三和弦抢走，add9 永远出不来。
+            // 非精确匹配时才比较“多余音越少越好 / 音越多越具体 / 优先级”。
+            //
+            // 另外：同一个音集合常有等价写法（Cm7#5 = Abadd9、C9sus4 = Bb6/9、
+            // Cm11 = Ebmaj13、Am7 = C6）。根音正好是最低音时给一笔加权，
+            // 让“以贝斯音为根”的读法胜出，两个方向都能标对。
+            int score;
+            if (extra == 0)
+            {
+                score = 100000 + templates[t].priority * 10 + templateTones;
+                if (root == result.bassPc)
+                    score += 250;
+            }
+            else
+            {
+                score = -extra * 30 + templateTones * 4 + templates[t].priority;
+            }
 
-            if (score > bestScore)
+            // 同分时优先让最低音（贝斯音）当根音，避免 C6 / Am7 这类
+            // 对称结构在转位时给出别扭的根音
+            bool better = score > bestScore
+                       || (score == bestScore && root == result.bassPc && bestRoot != result.bassPc);
+            if (better)
             {
                 bestScore = score;
                 bestRoot = root;

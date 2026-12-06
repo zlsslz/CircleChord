@@ -83,6 +83,7 @@ public:
     void setTheme(const Theme& t);
     void setUseFlats(bool flats);
     void setKey(int pc);
+    void setNotation(int n);        // 0=音名，1=级数
     void setCircleMode(int mode);
     void setPlayMode(int mode);
     void setMelodyTransition(int prevPc, int currPc, double timeMs);
@@ -102,6 +103,7 @@ private:
     const Theme* theme = nullptr;
     bool useFlats = false;
     int keyPc = -1;
+    int notation = 0;
     int circleMode = 0;
     int playMode = 0;
 
@@ -124,7 +126,8 @@ private:
 
     TiltProjector proj;
 
-    static float slotAngleDeg(int slot);
+    float slotAngleDeg(int slot) const;    // 已按调式主音旋转（主音永远在 12 点）
+    int rotationAnchorSlot() const;        // 主音所在 slot
     int activePc() const;                  // 当前激活音 pc（-1 无）
     void appendProjectedRing(juce::Path& path, float rho);
     void buildAnnularSector(juce::Path& path, float alphaL, float alphaR,
