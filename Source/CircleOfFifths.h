@@ -92,6 +92,15 @@ public:
     // 进行箭头：开关 + 配色模式（0=跟随主题，1=彩色）
     void setArrow(bool enabled, int colorMode);
 
+    // 外观：0=环带，1=点阵；web=点阵下的和声连线
+    void setAppearance(int style, bool web);
+
+    // 动效强度：0=关，1=轻，2=标准，3=强
+    void setAnim(int level);
+
+    // 3D 过渡速度：0=慢，1=标准，2=快
+    void setTdSpeed(int speed);
+
     // 固定频率（30Hz）推进动画状态，与 paint 解耦，避免重绘频率波动导致抽搐
     void updateAnimation();
 
@@ -118,6 +127,21 @@ private:
 
     bool arrowEnabled = true;
     int arrowColorMode = 1;
+
+    int circleStyle = 0;
+    bool chordWeb = false;
+
+    // 动效状态（0.7.0 Stage 2）
+    int animLevel = 2;
+    int animToneMask = 0;                  // 上一拍的发声音集合（bit0..11 对应 pc）
+    double chordPulseMs = -1.0e9;          // 和弦切换脉冲起点
+    std::array<double, 12> noteOnMs {};    // 每个 pc 最近一次“按下”时间（用于 ripple）
+    float animPulse() const;               // 脉冲增量（加到激活节点半径上）
+    float animBreath() const;              // 呼吸系数（乘到发光 alpha 上）
+    int tdSpeed = 1;                       // 0=慢 1=标准 2=快
+    double lastAnimMs = 0.0;               // 上一帧时间（用真实 dt 推进，与定时器频率解耦）
+
+    void paintDots(juce::Graphics& g, float R, float r, const std::vector<int>& slotPcs);
 
     float smoothPhi = 0.0f;
     bool hasPhi = false;

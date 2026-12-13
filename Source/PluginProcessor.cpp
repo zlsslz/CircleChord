@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Theme.h"
+#include "AppFonts.h"
 
 CircleChordProcessor::CircleChordProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true))
@@ -22,6 +23,13 @@ CircleChordProcessor::CircleChordProcessor()
     addParameter(arrowColorParam = new juce::AudioParameterInt({ "arrowColorMode" }, "Arrow color", 0, 1, 1));
     addParameter(languageParam = new juce::AudioParameterInt({ "language" }, "Language", 0, 1, 0));
     addParameter(chordNotationParam = new juce::AudioParameterInt({ "chordNotation" }, "Chord notation", 0, 1, 0));
+
+    // 自定义配色初值 = 默认调色板，避免刚勾选「自定义颜色」时整片变黑
+    {
+        const Theme base = ThemeManager::resolved(getThemeIndex(), false, {});
+        for (int i = 0; i < Theme::numColours; ++i)
+            customPalette[(size_t) i] = base.slot(i);
+    }
 }
 
 void CircleChordProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -123,11 +131,17 @@ bool CircleChordProcessor::get3dEnabled() const { return tdParam->get(); }
 int CircleChordProcessor::get3dStrength() const { return tdStrengthParam->get(); }
 bool CircleChordProcessor::get3dHighlight() const { return tdHighlightParam->get(); }
 bool CircleChordProcessor::get3dThickness() const { return tdThicknessParam->get(); }
+int CircleChordProcessor::get3dSpeed() const { return tdSpeed; }
 bool CircleChordProcessor::getArrowEnabled() const { return arrowEnabledParam->get(); }
 int CircleChordProcessor::getArrowColorMode() const { return arrowColorParam->get(); }
 int CircleChordProcessor::getLanguage() const { return languageParam->get(); }
 int CircleChordProcessor::getChordNotation() const { return chordNotationParam->get(); }
-void CircleChordProcessor::setThemeIndex(int v) { *themeParam = v; }
+void CircleChordProcessor::setThemeIndex(int v)
+{
+    *themeParam = v;
+    hueShift = 0;               // 换主题/配色后色相偏移回到 0°，避免旧偏移串到新配色上
+    appearancePreset = -1;
+}
 void CircleChordProcessor::setUseFlats(bool v) { *flatsParam = v; }
 void CircleChordProcessor::setPassthrough(bool v) { *passthroughParam = v; }
 void CircleChordProcessor::setKey(int v) { *keyParam = juce::jlimit(0, 12, v + 1); }
@@ -139,10 +153,216 @@ void CircleChordProcessor::set3dEnabled(bool v) { *tdParam = v; }
 void CircleChordProcessor::set3dStrength(int v) { *tdStrengthParam = v; }
 void CircleChordProcessor::set3dHighlight(bool v) { *tdHighlightParam = v; }
 void CircleChordProcessor::set3dThickness(bool v) { *tdThicknessParam = v; }
+void CircleChordProcessor::set3dSpeed(int v) { tdSpeed = juce::jlimit(0, 2, v); }
 void CircleChordProcessor::setArrowEnabled(bool v) { *arrowEnabledParam = v; }
 void CircleChordProcessor::setArrowColorMode(int v) { *arrowColorParam = v; }
 void CircleChordProcessor::setLanguage(int v) { *languageParam = v; }
 void CircleChordProcessor::setChordNotation(int v) { *chordNotationParam = v; }
+
+int CircleChordProcessor::getCircleStyle() const { return circleStyle; }
+bool CircleChordProcessor::getChordWeb() const { return chordWeb; }
+int CircleChordProcessor::getUiFont() const { return uiFont; }
+int CircleChordProcessor::getChordFont() const { return chordFont; }
+int CircleChordProcessor::getTitleFont() const { return titleFont; }
+int CircleChordProcessor::getAppearancePreset() const { return appearancePreset; }
+bool CircleChordProcessor::getCustomColours() const { return customColours; }
+int CircleChordProcessor::getBgStyle() const { return bgStyle; }
+int CircleChordProcessor::getBgIntensity() const { return bgIntensity; }
+bool CircleChordProcessor::getBgMotion() const { return bgMotion; }
+juce::String CircleChordProcessor::getBgImagePath() const { return bgImagePath; }
+int CircleChordProcessor::getHueShift() const { return hueShift; }
+int CircleChordProcessor::getEditorScale() const { return editorScale; }
+int CircleChordProcessor::getAnimLevel() const { return animLevel; }
+int CircleChordProcessor::getAnimFps() const { return animFps; }
+juce::Colour CircleChordProcessor::getCustomColour(int slot) const
+{
+    return customPalette[(size_t) juce::jlimit(0, Theme::numColours - 1, slot)];
+}
+
+void CircleChordProcessor::setCircleStyle(int v)
+{
+    circleStyle = juce::jlimit(0, 1, v);
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setChordWeb(bool v)
+{
+    chordWeb = v;
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setUiFont(int v)
+{
+    uiFont = juce::jlimit(0, AppFonts::numUiFonts - 1, v);
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setChordFont(int v)
+{
+    chordFont = juce::jlimit(0, AppFonts::numUiFonts - 1, v);
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setTitleFont(int v)
+{
+    titleFont = juce::jlimit(0, AppFonts::numTitleFonts - 1, v);
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setCustomColours(bool v) { customColours = v; }
+void CircleChordProcessor::setBgStyle(int v)
+{
+    bgStyle = juce::jlimit(0, 4, v);
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setBgIntensity(int v)
+{
+    bgIntensity = juce::jlimit(0, 100, v);
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setBgMotion(bool v)
+{
+    bgMotion = v;
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setBgImagePath(const juce::String& p)
+{
+    bgImagePath = p;
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setHueShift(int v)
+{
+    hueShift = juce::jlimit(-180, 180, v);
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setEditorScale(int v)
+{
+    editorScale = juce::jlimit(80, 130, v);
+}
+void CircleChordProcessor::setAnimLevel(int v)
+{
+    animLevel = juce::jlimit(0, 3, v);
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setAnimFps(int v)
+{
+    animFps = juce::jlimit(0, 1, v);
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setCustomColour(int slot, juce::Colour c)
+{
+    customPalette[(size_t) juce::jlimit(0, Theme::numColours - 1, slot)] = c;
+    // 不再自动打开「自定义颜色」：由界面开关控制，避免未勾选时改色把整套覆盖成单色
+}
+
+void CircleChordProcessor::applyAppearancePreset(int id)
+{
+    const auto& list = ThemeManager::presets();
+    if (id < 0 || id >= (int) list.size()) return;
+
+    const auto& p = list[(size_t) id];
+    setThemeIndex(p.palette);
+    circleStyle = p.circleStyle;
+    chordWeb = p.chordWeb;
+    uiFont = p.uiFont;
+    chordFont = p.chordFont >= 0 ? p.chordFont : p.uiFont;
+    titleFont = p.titleFont;
+    bgStyle = p.bgStyle;
+    bgIntensity = p.bgIntensity;
+    bgMotion = true;
+    animLevel = p.animLevel;
+    animFps = p.animFps;
+    customColours = false;
+    appearancePreset = id;
+}
+
+void CircleChordProcessor::captureCurrentTheme(UserTheme& out) const
+{
+    out.used    = true;
+    out.palette = getThemeIndex();
+
+    const Theme cur = ThemeManager::resolved(out.palette, customColours, customPalette);
+    for (int i = 0; i < Theme::numColours; ++i)
+        out.colours[(size_t) i] = cur.slot(i);
+
+    out.circleStyle = circleStyle;
+    out.chordWeb    = chordWeb;
+    out.uiFont      = uiFont;
+    out.chordFont   = chordFont;
+    out.titleFont   = titleFont;
+    out.bgStyle     = bgStyle;
+    out.bgIntensity = bgIntensity;
+    out.bgMotion    = bgMotion;
+    out.animLevel   = animLevel;
+    out.animFps     = animFps;
+    out.hueShift    = hueShift;
+}
+
+void CircleChordProcessor::applyThemeSnapshot(const UserTheme& u)
+{
+    setThemeIndex(u.palette);
+    for (int i = 0; i < Theme::numColours; ++i)
+        setCustomColour(i, u.colours[(size_t) i]);
+    customColours = true;       // 用户主题本身就是一套自定义配色
+
+    setCircleStyle(u.circleStyle);
+    setChordWeb(u.chordWeb);
+    setUiFont(u.uiFont);
+    setChordFont(u.chordFont);
+    setTitleFont(u.titleFont);
+    setBgStyle(u.bgStyle);
+    setBgIntensity(u.bgIntensity);
+    setBgMotion(u.bgMotion);
+    setAnimLevel(u.animLevel);
+    setAnimFps(u.animFps);
+    setHueShift(u.hueShift);
+}
+
+const UserTheme& CircleChordProcessor::getUserTheme(int slot) const
+{
+    return userThemes[(size_t) juce::jlimit(0, numUserThemes - 1, slot)];
+}
+
+bool CircleChordProcessor::getUserThemeMatches(int slot) const
+{
+    const auto& u = getUserTheme(slot);
+    if (! u.used) return false;
+
+    UserTheme now;
+    captureCurrentTheme(now);
+
+    // palette 只作记录，不参与判定
+    UserTheme a = u, b = now;
+    a.palette = b.palette = 0;
+    return a.matches(b);
+}
+
+void CircleChordProcessor::saveUserTheme(int slot)
+{
+    UserTheme& u = userThemes[(size_t) juce::jlimit(0, numUserThemes - 1, slot)];
+    captureCurrentTheme(u);
+}
+
+void CircleChordProcessor::applyUserTheme(int slot)
+{
+    const auto& u = getUserTheme(slot);
+    if (! u.used) return;
+    applyThemeSnapshot(u);
+}
+
+juce::String CircleChordProcessor::exportThemeXml() const
+{
+    UserTheme now;
+    captureCurrentTheme(now);
+    return ThemeManager::userThemeToXml(now)->toString();
+}
+
+bool CircleChordProcessor::importThemeXml(const juce::String& text)
+{
+    auto xml = juce::XmlDocument::parse(text);
+    if (xml == nullptr) return false;
+
+    UserTheme u;
+    if (! ThemeManager::userThemeFromXml(*xml, u)) return false;
+
+    applyThemeSnapshot(u);
+    return true;
+}
 
 void CircleChordProcessor::getStateInformation(juce::MemoryBlock& dest)
 {
@@ -163,6 +383,41 @@ void CircleChordProcessor::getStateInformation(juce::MemoryBlock& dest)
     xml.setAttribute("arrowEnabled", getArrowEnabled());
     xml.setAttribute("arrowColorMode", getArrowColorMode());
     xml.setAttribute("language", getLanguage());
+    xml.setAttribute("circleStyle", circleStyle);
+    xml.setAttribute("chordWeb", chordWeb);
+    xml.setAttribute("uiFont", uiFont);
+    xml.setAttribute("chordFont", chordFont);
+    xml.setAttribute("titleFont", titleFont);
+    xml.setAttribute("preset", appearancePreset);
+    xml.setAttribute("customColours", customColours);
+    xml.setAttribute("bgStyle", bgStyle);
+    xml.setAttribute("bgIntensity", bgIntensity);
+    xml.setAttribute("bgMotion", bgMotion);
+    xml.setAttribute("bgImage", bgImagePath);
+    xml.setAttribute("hueShift", hueShift);
+    xml.setAttribute("editorScale", editorScale);
+    xml.setAttribute("animLevel", animLevel);
+    xml.setAttribute("animFps", animFps);
+    xml.setAttribute("tdSpeed", tdSpeed);
+
+    juce::String cols;
+    for (int i = 0; i < Theme::numColours; ++i)
+    {
+        if (i > 0) cols << ",";
+        cols << juce::String((int) customPalette[(size_t) i].getARGB());
+    }
+    xml.setAttribute("customPalette", cols);
+
+    // 用户主题槽
+    auto* slots = xml.createNewChildElement("userThemes");
+    for (int i = 0; i < numUserThemes; ++i)
+    {
+        if (! userThemes[(size_t) i].used) continue;
+        auto* el = ThemeManager::userThemeToXml(userThemes[(size_t) i]).release();
+        el->setAttribute("slot", i);
+        slots->addChildElement(el);
+    }
+
     copyXmlToBinary(xml, dest);
 }
 
@@ -190,6 +445,49 @@ void CircleChordProcessor::setStateInformation(const void* data, int size)
         setArrowColorMode(xml->getIntAttribute("arrowColorMode", 1));
         setLanguage(xml->getIntAttribute("language", 0));
         setChordNotation(xml->getIntAttribute("chordNotation", 0));
+
+        // 0.7.0 外观：旧存档无这些字段时落到 Classic 预设
+        circleStyle = juce::jlimit(0, 1, xml->getIntAttribute("circleStyle", 0));
+        chordWeb = xml->getBoolAttribute("chordWeb", false);
+        uiFont = juce::jlimit(0, AppFonts::numUiFonts - 1, xml->getIntAttribute("uiFont", 0));
+        chordFont = juce::jlimit(0, AppFonts::numUiFonts - 1,
+                                 xml->getIntAttribute("chordFont", uiFont));
+        titleFont = juce::jlimit(0, AppFonts::numTitleFonts - 1, xml->getIntAttribute("titleFont", 0));
+        customColours = xml->getBoolAttribute("customColours", false);
+        bgStyle = juce::jlimit(0, 4, xml->getIntAttribute("bgStyle", 0));
+        bgIntensity = juce::jlimit(0, 100, xml->getIntAttribute("bgIntensity", 60));
+        bgMotion = xml->getBoolAttribute("bgMotion", true);
+        bgImagePath = xml->getStringAttribute("bgImage");
+        hueShift = juce::jlimit(-180, 180, xml->getIntAttribute("hueShift", 0));
+        editorScale = juce::jlimit(80, 130, xml->getIntAttribute("editorScale", 100));
+        animLevel = juce::jlimit(0, 3, xml->getIntAttribute("animLevel", 2));
+        animFps = juce::jlimit(0, 1, xml->getIntAttribute("animFps", 1));
+        tdSpeed = juce::jlimit(0, 2, xml->getIntAttribute("tdSpeed", 1));
+
+        auto cols = juce::StringArray::fromTokens(xml->getStringAttribute("customPalette"), ",", "");
+        // 旧存档可能只有 13 个槽（未含背景光），按较小数量恢复，其余保持调色板默认
+        for (int i = 0; i < juce::jmin(cols.size(), (int) Theme::numColours); ++i)
+            customPalette[(size_t) i] = juce::Colour((juce::uint32) cols[i].getLargeIntValue());
+
+        // 旧存档缺少新槽（和弦进行 / 当前音符面板）时，跟随「面板」色
+        if (cols.size() < Theme::numColours && cols.size() > Theme::Panel)
+            for (int i = juce::jmax(cols.size(), (int) Theme::Panel + 1); i < Theme::numColours; ++i)
+                customPalette[(size_t) i] = customPalette[(size_t) Theme::Panel];
+
+        appearancePreset = xml->getIntAttribute("preset", 0);
+
+        // 用户主题槽
+        if (auto* slots = xml->getChildByName("userThemes"))
+        {
+            for (auto* el : slots->getChildIterator())
+            {
+                const int idx = juce::jlimit(0, numUserThemes - 1, el->getIntAttribute("slot", -1));
+                if (! el->hasAttribute("slot")) continue;
+                UserTheme u;
+                if (ThemeManager::userThemeFromXml(*el, u))
+                    userThemes[(size_t) idx] = u;
+            }
+        }
     }
 }
 
@@ -203,3 +501,18 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new CircleChordProcessor();
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

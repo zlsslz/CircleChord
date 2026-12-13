@@ -2,27 +2,24 @@
 https://github.com/zlsslz/CircleChord
 By zlsslz
 
-CircleChord is a JUCE-based MIDI chord-detection VST3 plugin. It recognizes chords in real time and renders the active notes and chord on a circular diagram; when the chord changes, a fading arc arrow indicates the direction of the progression. A non-profit, personal/educational project.
+CircleChord is a JUCE-based MIDI chord-detection VST3 plugin. It recognizes chords in real time and renders the active notes and chord on a circular diagram; when the chord changes, a fading arc arrow indicates the direction of the progression. A non-profit, personal/educational free project.
 
-<img src="Readme/screenshot1_en.png" alt="Main Interface" width="600">
-<img src="Readme/screenshot2_en.png" alt="Settings" width="600">
-<img src="Readme/screenshot3_en.png" alt="3D Lean Effect" width="600">
+<img src="Readme/1_en.png" alt="Main Interface" width="600">
+<img src="Readme/3_en.png" alt="Settings" width="600">
+<img src="Readme/2_en.png" alt="3D Lean Effect" width="600">
 
 ## Features
 
-- **Real-time MIDI detection** — receives MIDI notes (including notes played from the FL Studio piano roll), deduplicates them, and analyzes them by pitch class.
-- **Rich chord types** — Supports the recognition of 42 types of chords, such as `C`, `Dsus4`, `EmMaj7`.
-- **Inversion detection** — slash chords are shown automatically when the lowest note is not the root, e.g. `C/E`.
-- **Two working modes** — chord mode and melody mode.
-- **Two circle layouts** — Circle of Fifths (ascending by perfect fifths clockwise) and a chromatic layout; the selected key always sits at the top of the circle, and the transition arrow rotates with it.
-- **Chord notation** — display chord names either as note names (`Cmaj7`) or as roman-numeral degrees relative to the selected key (`Imaj7`).
-- **3D tilt effect** — the entire diagram (ring, arrows, note names, and center text) tilts in perspective toward the active note, with three strength levels and optional highlight and thickness.
-- **Transition arrow** — drawn along an arc from the previous chord to the current one.
-- **Progression panel** — lists the recent chord sequence on the side, with the latest entry highlighted; copy the whole list to the clipboard or export it to a text file.
-- **Built-in themes**: Choose a color scheme theme according to personal preference.
-- **Multiple Languages**: Currently Chinese and English are available, more languages may added in future.
-- Sharp/flat preference, MIDI pass-through toggle, and history clearing.
-- Fonts are bundled into the binary for consistent cross-machine rendering.
+- **Real-time detection** — 42 chord types, automatic slash chords for inversions, chord and melody modes.
+- **Two circle layouts** — Circle of Fifths or chromatic; the chosen key always sits at twelve o'clock, and a fading arc arrow shows the motion from the previous chord.
+- **Two circle looks** — band or 12-node dot matrix; 3D perspective tilt towards the active note, with three strengths plus optional highlight, thickness and transition speed.
+- **Readable chords** — note names (`Cmaj7`) or roman-numeral degrees (`Imaj7`); optional chord-web lines in dot mode.
+- **Full visual customization** — 11 palettes and 8 presets, 16 individually editable colour slots, global hue shift, three font roles, five background styles (solid / grid / gradient / aurora / your own image), animation strength and frame rate.
+- **Themes you can keep** — three personal slots plus `.cctheme` import and export.
+- **Side panels** — recent progression (copy to clipboard or export) and the notes currently sounding.
+- **Comfort details** — window size 85–130 %, Chinese/English UI, sharp/flat preference, MIDI pass-through, and all appearance settings saved with the project.
+
+See [`Releases/CHANGELOG.md`](Releases/CHANGELOG.md) for the full change log.
 
 ## Installation (Windows)
 
@@ -63,9 +60,10 @@ Source/
 ├── ChordDetector.*     Chord templates and matching algorithm
 ├── CircleOfFifths.*    Circular rendering, 3D tilt projection, transition arrow
 ├── ChordHistory.*      Thread-safe chord history
-├── Theme.*             Color themes and note/chord name helpers
+├── Theme.*             Color themes, palettes, presets and note/chord name helpers
+├── Background.*        Background renderer (solid / grid / gradient / aurora / image)
 ├── Localization.*      Language localization
-├── AppFonts.h          Bundled font loading
+├── AppFonts.h          Bundled font registry
 └── JuceHeader.h        Aggregated module header
 ```
 
@@ -89,27 +87,24 @@ UI icons come from [Lucide](https://lucide.dev) and are used under the **ISC Lic
 https://github.com/zlsslz/CircleChord
 开发者：zlsslz
 
-CircleChord是基于 JUCE 的 MIDI 和弦检测 VST3 插件。它实时识别当前和弦，并把激活音符与和弦呈现在环形图上；和弦切换时用渐隐的弧形箭头表示进行方向。非盈利的个人/学习项目。
+CircleChord是基于 JUCE 的 MIDI 和弦检测 VST3 插件。它实时识别当前和弦，并把激活音符与和弦呈现在环形图上；和弦切换时用渐隐的弧形箭头表示进行方向。非盈利的免费插件。
 
-<img src="Readme/screenshot1_zh.png" alt="主界面" width="600">
-<img src="Readme/screenshot2_zh.png" alt="设置" width="600">
-<img src="Readme/screenshot3_zh.png" alt="3D倾斜效果" width="600">
+<img src="Readme/1_zh.png" alt="主界面" width="600">
+<img src="Readme/3_zh.png" alt="设置" width="600">
+<img src="Readme/2_zh.png" alt="3D倾斜效果" width="600">
 
 ## 功能
 
-- **实时 MIDI 检测**：接收 MIDI 音符（含 FL Studio 钢琴窗播放的音符），自动去重并按 pitch class 分析。
-- **丰富的和弦类型**：支持识别 42 种和弦，如`C`, `Dsus4`, `EmMaj7`。
-- **转位识别**：最低音非根音时自动显示 slash 和弦，如 `C/E`。
-- **两种工作模式**：和弦模式与旋律模式。
-- **两种圈布局**：五度圈（顺时针按纯五度排列）与半度圈（半音阶）；选定的调式主音永远位于圈的正上方，进行箭头同步旋转。
-- **和弦记法**：和弦名可按音名显示（`Cmaj7`），也可按相对调式主音的罗马数字级数显示（`Imaj7`）。
-- **3D 倾斜效果**：整个画面（环、箭头、音名、中心文字）朝激活音方向透视倾斜，提供三档强度，可选高光与厚度。
-- **进行箭头**：沿圆弧从上一和弦指向当前和弦。可选颜色配置。
-- **和弦进行面板**：在侧栏列出最近的和弦序列，可将全部记录复制到剪贴板或导出为文本文件。
-- **内置主题**：可按个人喜好选择配色主题。
-- **多语言**：目前提供中文和英文两种语言。之后的更新可能会提供更多。
-- 支持升降号偏好、MIDI 透传开关与清空记录。
-- 字体捆绑进二进制文件，跨机器显示一致。
+- **实时识别**：支持 42 种和弦，转位自动显示 slash 和弦（如 `C/E`），提供和弦与旋律两种模式。
+- **两种圈布局**：五度圈或半度圈；调式主音永远在正上方，渐隐弧形箭头表示从上个和弦到当前和弦的进行方向。
+- **两种圈样式**：环带与十二节点点阵；3D 透视倾斜朝向激活音，三档强度，可选高光、厚度与过渡速度。
+- **和弦记法**：可按音名（`Cmaj7`）或罗马数字级数（`Imaj7`）显示，点阵下可开和声连线。
+- **外观全面可调**：11 套配色与 8 套预设、16 个可单独编辑的颜色槽、整体色相偏移、三组字体、5 种背景（纯色 / 网格 / 渐变 / 极光 / 自定义图片）、动效强度与帧率。
+- **主题可保存**：3 个个人槽位，支持 `.cctheme` 导入导出。
+- **侧栏面板**：和弦进行记录（可复制、导出）与当前发声音符。
+- **更多功能**：窗口大小 85–130%，中英双语，升降号偏好，MIDI 透传，外观设置随工程保存等多种功能。
+
+各版本的具体改动见 [`Releases/CHANGELOG.md`](Releases/CHANGELOG.md)。
 
 ## 安装（Windows）
 
@@ -150,9 +145,10 @@ Source/
 ├── ChordDetector.*     和弦模板与匹配算法
 ├── CircleOfFifths.*    环形绘制、3D 倾斜投影、进行箭头
 ├── ChordHistory.*      线程安全的和弦历史
-├── Theme.*             配色主题与音名/和弦名工具
+├── Theme.*             配色主题、调色板、预设与音名/和弦名工具
+├── Background.*        背景绘制
 ├── Localization.*      本地化
-├── AppFonts.h          捆绑字体加载
+├── AppFonts.h          捆绑字体注册表
 └── JuceHeader.h        模块聚合头
 
 ```

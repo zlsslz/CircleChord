@@ -4,9 +4,33 @@
 CircleOfFifths::CircleOfFifths()
 {
     setOpaque(false);
+    noteOnMs.fill(-1.0e9);
 }
 
-void CircleOfFifths::setCurrentChord(const DetectedChord& c) { current = c; repaint(); }
+void CircleOfFifths::setCurrentChord(const DetectedChord& c)
+{
+    // 和弦/音集变化时触发脉冲与节点 ripple
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    int mask = 0;
+    if (c.valid)
+    {
+        mask |= 1 << juce::jlimit(0, 11, c.rootPc);
+        for (int pc : c.tonePcs)
+            mask |= 1 << juce::jlimit(0, 11, pc);
+    }
+
+    if (mask != animToneMask)
+    {
+        chordPulseMs = now;
+        for (int pc = 0; pc < 12; ++pc)
+            if ((mask & (1 << pc)) != 0 && (animToneMask & (1 << pc)) == 0)
+                noteOnMs[(size_t) pc] = now;
+        animToneMask = mask;
+    }
+
+    current = c;
+    repaint();
+}
 void CircleOfFifths::setHistory(const ChordHistory& h) { history = &h; }
 void CircleOfFifths::setTheme(const Theme& t) { theme = &t; repaint(); }
 void CircleOfFifths::setUseFlats(bool f) { useFlats = f; repaint(); }
@@ -49,11 +73,68 @@ void CircleOfFifths::setArrow(bool enabled, int colorMode)
     }
 }
 
-// 固定频率推进 phi / beta 平滑（仅在 Editor 30Hz 定时器中调用，与 paint 解耦）
+void CircleOfFifths::setAppearance(int style, bool web)
+{
+    if (circleStyle != style || chordWeb != web)
+    {
+        circleStyle = style;
+        chordWeb = web;
+        repaint();
+    }
+}
+
+void CircleOfFifths::setAnim(int level)
+{
+    level = juce::jlimit(0, 3, level);
+    if (animLevel != level)
+    {
+        animLevel = level;
+        repaint();
+    }
+}
+
+// 和弦切换脉冲：以 240ms 衰减，强度随档位变化
+float CircleOfFifths::animPulse() const
+{
+    if (animLevel <= 0) return 0.0f;
+
+    const double age = juce::Time::getMillisecondCounterHiRes() - chordPulseMs;
+    if (age < 0.0 || age > 240.0) return 0.0f;
+
+    const float amp = animLevel == 1 ? 0.06f : animLevel == 3 ? 0.20f : 0.12f;
+    const float t = (float) (age / 240.0);
+    return amp * (1.0f - t) * (1.0f - t);
+}
+
+// 发光呼吸：2.4s 一个周期
+float CircleOfFifths::animBreath() const
+{
+    if (animLevel <= 0) return 1.0f;
+
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    const float amp = animLevel == 1 ? 0.05f : animLevel == 3 ? 0.16f : 0.09f;
+    return 1.0f + amp * std::sin((float) (now / 2400.0 * juce::MathConstants<double>::twoPi));
+}
+
+// 按真实时间推进 phi / beta 平滑：与定时器频率（30/60Hz）无关，
+// 速度由 tdSpeed 决定（0=慢 1=标准 2=快）。
 void CircleOfFifths::updateAnimation()
 {
     static const float betaDeg[3] = { 7.0f, 14.0f, 20.0f };
     float gearBeta = juce::degreesToRadians(betaDeg[juce::jlimit(0, 2, tdStrength)]);
+
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    float dt = (lastAnimMs > 0.0) ? (float) ((now - lastAnimMs) / 1000.0) : (1.0f / 30.0f);
+    lastAnimMs = now;
+    dt = juce::jlimit(0.002f, 0.10f, dt);         // 卡帧时不让动画跳跃
+
+    const float speedMul = tdSpeed == 0 ? 0.55f : tdSpeed == 2 ? 1.8f : 1.0f;
+
+    // 指数平滑：以「30Hz 下每帧 0.22 / 0.18」为基准换算成时间常数
+    const float tauPhi  = -(1.0f / 30.0f) / std::log(1.0f - 0.22f);   // ≈0.134s
+    const float tauBeta = -(1.0f / 30.0f) / std::log(1.0f - 0.18f);   // ≈0.168s
+    const float aPhi  = 1.0f - std::exp(-dt * speedMul / tauPhi);
+    const float aBeta = 1.0f - std::exp(-dt * speedMul / tauBeta);
 
     int apc = activePc();
     if (apc >= 0)
@@ -68,7 +149,7 @@ void CircleOfFifths::updateAnimation()
             float d = std::fmod(targetPhi - smoothPhi, 360.0f);
             if (d > 180.0f) d -= 360.0f;
             if (d <= -180.0f) d += 360.0f;
-            smoothPhi += d * 0.22f;
+            smoothPhi += d * aPhi;
         }
         smoothPhi = std::fmod(smoothPhi + 360.0f, 360.0f);
     }
@@ -76,7 +157,13 @@ void CircleOfFifths::updateAnimation()
     // 倾角：有激活音趋向档位，无音回正
     float targetBeta = (tdEnabled && apc >= 0) ? gearBeta : 0.0f;
     if (! hasBeta) { smoothBeta = targetBeta; hasBeta = true; }
-    smoothBeta += (targetBeta - smoothBeta) * 0.18f;
+    smoothBeta += (targetBeta - smoothBeta) * aBeta;
+}
+
+void CircleOfFifths::setTdSpeed(int speed)
+{
+    const int s = juce::jlimit(0, 2, speed);
+    if (tdSpeed != s) { tdSpeed = s; lastAnimMs = 0.0; }
 }
 
 // 依据两个音的"半音距离"（0..6）映射箭头颜色，与圈模式无关
@@ -199,6 +286,15 @@ void CircleOfFifths::paint(juce::Graphics& g)
     proj.camD = camD;
     proj.enabled = tdEnabled;
 
+    // 点阵样式与环带样式二选一（中心圆与箭头两者共用）
+    if (circleStyle == 1)
+    {
+        paintDots(g, R, r, slotPcs);
+    }
+    else
+    {
+    // ================= 环带样式 =================
+
     // 厚度：先画向下偏移的暗环，正面环带覆盖后下缘露出厚度边
     if (tdEnabled && tdThickness)
     {
@@ -245,7 +341,9 @@ void CircleOfFifths::paint(juce::Graphics& g)
         {
             juce::Path seg;
             buildAnnularSector(seg, a - 15.0f, a + 15.0f, r, R);
-            g.setColour((isRoot ? th.rootActive : th.noteActive).withAlpha(0.92f));
+            g.setColour((isRoot ? th.rootActive : th.noteActive)
+                            .withAlpha(juce::jlimit(0.55f, 1.0f,
+                                                    0.92f * animBreath() * (1.0f + animPulse() * 0.8f))));
             g.fillPath(seg);
         }
     }
@@ -289,7 +387,7 @@ void CircleOfFifths::paint(juce::Graphics& g)
 
         auto pOut = proj.project(a - 15.0f, R);
         auto pIn = proj.project(a - 15.0f, r);
-        g.setColour(th.ringOutline.withAlpha(0.55f));
+        g.setColour(th.ringOutline.withMultipliedAlpha(0.55f));
         g.drawLine(pOut.x, pOut.y, pIn.x, pIn.y, 1.0f);
 
         auto labelPos = proj.project(a, midR);
@@ -304,22 +402,24 @@ void CircleOfFifths::paint(juce::Graphics& g)
             g.setColour(keyColour);
             g.fillEllipse(kp.x - 3.5f, kp.y - 3.5f, 7.0f, 7.0f);
             g.setColour(keyColour);
-            float fs = juce::jlimit(13.0f, 21.0f, R * 0.095f * scl);
-            g.setFont(AppFonts::font(fs, true));
-            g.drawText(ThemeManager::noteName(pc, useFlats),
+            float fs = juce::jlimit(14.0f, 18.0f, 18.0f * scl);
+            g.setFont(AppFonts::chordFont(fs, true));
+            g.drawText(AppFonts::musicalText(ThemeManager::noteName(pc, useFlats)),
                        labelPos.x - 28.0f, labelPos.y - 13.0f, 56.0f, 26.0f,
                        juce::Justification::centred, false);
         }
         else
         {
             g.setColour((isTone || isRoot) ? juce::Colours::white.withAlpha(0.95f) : th.textDim);
-            float fs = juce::jlimit(10.0f, 17.0f, R * 0.075f * scl);
-            g.setFont(AppFonts::font(fs, true));
-            g.drawText(ThemeManager::noteName(pc, useFlats),
+            float fs = juce::jlimit(14.0f, 18.0f, 18.0f * scl);
+            g.setFont(AppFonts::chordFont(fs, true));
+            g.drawText(AppFonts::musicalText(ThemeManager::noteName(pc, useFlats)),
                        labelPos.x - 26.0f, labelPos.y - 12.0f, 52.0f, 24.0f,
                        juce::Justification::centred, false);
         }
     }
+
+    }   // end 环带样式
 
     // 5) 中心圆（倾斜后为椭圆）
     float centreR = r * 0.80f;
@@ -348,22 +448,23 @@ void CircleOfFifths::paint(juce::Graphics& g)
     }
     else if (current.templateIndex == -2)
     {
-        chordLabel = ThemeManager::noteName(current.rootPc, useFlats);
+        chordLabel = AppFonts::musicalText(ThemeManager::noteName(current.rootPc, useFlats));
         subLabel = U8("");
     }
     else if (current.templateIndex < 0)
     {
-        chordLabel = ThemeManager::noteName(current.bassPc, useFlats) + U8("…");
+        chordLabel = AppFonts::musicalText(ThemeManager::noteName(current.bassPc, useFlats)) + U8("…");
         subLabel = U8("");
     }
     else
     {
-        chordLabel = ThemeManager::chordName(current.rootPc, current.templateIndex,
-                                             current.bassPc, current.isInversion, useFlats,
-                                             keyPc, notation);
+        chordLabel = AppFonts::musicalText(
+                         ThemeManager::chordName(current.rootPc, current.templateIndex,
+                                                 current.bassPc, current.isInversion, useFlats,
+                                                 keyPc, notation));
         juce::StringArray tones;
         for (int pc : current.tonePcs)
-            tones.add(ThemeManager::noteName(pc, useFlats));
+            tones.add(AppFonts::musicalText(ThemeManager::noteName(pc, useFlats)));
         subLabel = tones.joinIntoString("  ");
     }
 
@@ -375,12 +476,12 @@ void CircleOfFifths::paint(juce::Graphics& g)
         g.addTransform(proj.localTransform(base));
 
         g.setColour(th.text);
-        g.setFont(AppFonts::font(nameFont, true));
+        g.setFont(AppFonts::chordFont(nameFont, true));
         g.drawText(chordLabel,
                    -centreR, -nameFont * 0.7f, centreR * 2, nameFont * 1.2f,
                    juce::Justification::centred, false);
         g.setColour(th.textDim);
-        g.setFont(AppFonts::font(juce::jlimit(10.0f, 15.0f, centreR * 0.15f), false));
+        g.setFont(AppFonts::chordFont(juce::jlimit(10.0f, 15.0f, centreR * 0.15f), false));
         g.drawText(subLabel,
                    -centreR, nameFont * 0.55f, centreR * 2, 22.0f,
                    juce::Justification::centred, false);
@@ -388,6 +489,166 @@ void CircleOfFifths::paint(juce::Graphics& g)
 
     // 6) 箭头（此时中心变换已恢复，使用正常的全局坐标）
     drawTransitionArrow(g, R, juce::Time::getMillisecondCounterHiRes());
+}
+
+// ---------------- 点阵样式 ----------------
+// 12 个节点均匀分布在环带中线上；和弦音放大、根音最大、可选和声连线。
+// 位置与半径都走同一个投影器，因此 3D 倾斜下与环带完全同一套几何。
+void CircleOfFifths::paintDots(juce::Graphics& g, float R, float r,
+                               const std::vector<int>& slotPcs)
+{
+    const auto& th = *theme;
+    const float rho = (R + r) * 0.5f;
+    const float base = juce::jlimit(16.0f, 40.0f, R * 0.165f);
+
+    auto angleOf = [this, &slotPcs](int pc)
+    {
+        const int slot = ThemeManager::pcToSlotForMode(pc, circleMode);
+        juce::ignoreUnused(slotPcs);
+        return slot >= 0 ? slotAngleDeg(slot) : -1.0f;
+    };
+
+    // 轨道参考圆
+    {
+        juce::Path ring;
+        appendProjectedRing(ring, rho);
+        g.setColour(th.ringOutline.withMultipliedAlpha(0.28f));
+        g.strokePath(ring, juce::PathStrokeType(1.0f));
+    }
+
+    // 和声连线：把当前和弦音按圆周顺序连成闭合多边形
+    if (chordWeb && current.valid && current.tonePcs.size() >= 2)
+    {
+        std::vector<std::pair<float, int>> pts;   // (角度, pc)
+        for (int pc : current.tonePcs)
+        {
+            const float a = angleOf(pc);
+            if (a >= 0.0f) pts.push_back({ a, pc });
+        }
+        std::sort(pts.begin(), pts.end(),
+                  [](const auto& x, const auto& y) { return x.first < y.first; });
+
+        if (pts.size() >= 2)
+        {
+            juce::Path web;
+            for (size_t i = 0; i < pts.size(); ++i)
+            {
+                auto p = proj.project(pts[i].first, rho);
+                if (i == 0) web.startNewSubPath(p); else web.lineTo(p);
+            }
+            web.closeSubPath();
+
+            g.setColour(th.noteActive.withAlpha(0.10f));
+            g.fillPath(web);
+            g.setColour(th.accent.withAlpha(0.38f));
+            g.strokePath(web, juce::PathStrokeType(1.5f));
+        }
+    }
+
+    // 盘面透视形变：取盘心处的 2×2 线性部分（对称压缩矩阵）。
+    // 所有节点共用同一个矩阵：字随倾斜沿激活方向被压扁、随倾斜方向转向，像印在盘面上；
+    // 逐点取值会因透视各向异性把字拉伸/歪斜（踩过的坑），故统一用盘心矩阵。
+    // beta=0（未倾斜）时为单位矩阵，音名与原来完全一致。
+    juce::AffineTransform discSquash;   // 默认单位
+    if (proj.enabled && proj.beta > 0.0005f)
+    {
+        const float ph = juce::degreesToRadians(proj.phi);
+        const float sp = std::sin(ph), cp = std::cos(ph);
+        const float cb = juce::jlimit(0.55f, 1.0f, std::cos(proj.beta));
+        const float m00 = cp * cp + cb * sp * sp;
+        const float m01 = sp * cp * (1.0f - cb);
+        const float m11 = sp * sp + cb * cp * cp;
+        discSquash = juce::AffineTransform(m00, m01, 0.0f, m01, m11, 0.0f);
+    }
+
+    // 节点
+    for (int slot = 0; slot < 12; ++slot)
+    {
+        const int pc = slotPcs[slot];
+        const float a = slotAngleDeg(slot);
+        const float scl = proj.scaleAt(a, rho);
+        auto p = proj.project(a, rho);
+
+        const bool isRoot = current.valid && pc == current.rootPc && current.templateIndex >= 0;
+        const bool isTone = current.valid &&
+                            std::find(current.tonePcs.begin(), current.tonePcs.end(), pc) != current.tonePcs.end();
+        const bool isKey = keyPc >= 0 && pc == keyPc;
+
+        float rad = base * scl * (isRoot ? 1.10f : isTone ? 1.00f : 0.86f)
+                    * (1.0f + ((isRoot || isTone) ? animPulse() : 0.0f));
+        const float breath = animBreath();
+
+        const juce::Colour fillCol = isRoot ? th.rootActive
+                                    : isTone ? th.noteActive
+                                             : th.ringTrack.withMultipliedAlpha(0.92f);
+
+        if (isRoot || isTone)
+        {
+            // 外发光
+            g.setColour(fillCol.withAlpha(0.16f * breath));
+            g.fillEllipse(p.x - rad * 1.7f, p.y - rad * 1.7f, rad * 3.4f, rad * 3.4f);
+            g.setColour(fillCol.withAlpha(0.95f));
+            g.fillEllipse(p.x - rad, p.y - rad, rad * 2.0f, rad * 2.0f);
+            g.setColour(juce::Colours::white.withAlpha(0.22f));
+            g.drawEllipse(p.x - rad, p.y - rad, rad * 2.0f, rad * 2.0f, 1.2f);
+        }
+        else
+        {
+            g.setColour(fillCol);
+            g.fillEllipse(p.x - rad, p.y - rad, rad * 2.0f, rad * 2.0f);
+            g.setColour(th.ringOutline.withMultipliedAlpha(0.85f));
+            g.drawEllipse(p.x - rad, p.y - rad, rad * 2.0f, rad * 2.0f, 1.2f);
+        }
+
+        // 调式主音：外圈高亮环
+        if (isKey)
+        {
+            g.setColour(th.accent.withAlpha(0.9f));
+            const float kr = rad + 4.0f;
+            g.drawEllipse(p.x - kr, p.y - kr, kr * 2.0f, kr * 2.0f, 1.6f);
+        }
+
+        // 击键 ripple：新按下的音从节点向外扩散一圈
+        if (animLevel > 0 && (isRoot || isTone))
+        {
+            const double age = juce::Time::getMillisecondCounterHiRes()
+                                 - noteOnMs[(size_t) juce::jlimit(0, 11, pc)];
+            if (age >= 0.0 && age < 700.0)
+            {
+                const float t = (float) (age / 700.0);
+                const float rr = rad + t * rad * 2.6f;
+                const float aR = (1.0f - t) * (animLevel == 3 ? 0.55f : animLevel == 1 ? 0.24f : 0.40f);
+                g.setColour((isRoot ? th.rootActive : th.noteActive).withAlpha(aR));
+                g.drawEllipse(p.x - rr, p.y - rr, rr * 2.0f, rr * 2.0f, 1.6f);
+            }
+        }
+
+        // 音名（画在节点内部）：跟随盘面整体旋转角（取盘心处的方向，避免逐点透视方向不同
+        // 导致的歪斜/倒立），字号与环带一致；不做各向异性拉伸，字形保持正常比例
+        const bool lightFill = fillCol.getPerceivedBrightness() > 0.58f;
+        g.setColour((isRoot || isTone) ? (lightFill ? juce::Colours::black.withAlpha(0.86f)
+                                                    : juce::Colours::white.withAlpha(0.97f))
+                                       : (lightFill ? juce::Colours::black.withAlpha(0.78f)
+                                                    : th.text.withAlpha(0.88f)));
+
+        {
+            const float fs = juce::jlimit(13.0f, 18.0f, 17.0f * scl);
+            juce::GlyphArrangement ga;
+            ga.addFittedText(AppFonts::chordFont(fs, isRoot || isTone),
+                             AppFonts::musicalText(ThemeManager::noteName(pc, useFlats)),
+                             (int) std::floor(-rad), (int) std::floor(-fs * 0.72f),
+                             (int) std::ceil(rad * 2.0f), (int) std::ceil(fs * 1.44f),
+                             juce::Justification::centred, 1);
+            juce::Path tp;
+            ga.createPath(tp);
+
+            // 音名路径生成在原点附近：线性部分（透视压缩）后平移到节点中心，只变形不缩放
+            const float a00 = discSquash.mat00, a01 = discSquash.mat01;
+            const float a10 = discSquash.mat10, a11 = discSquash.mat11;
+            tp.applyTransform(juce::AffineTransform(a00, a01, p.x, a10, a11, p.y));
+            g.fillPath(tp);
+        }
+    }
 }
 
 void CircleOfFifths::drawTransitionArrow(juce::Graphics& g, float R, double nowMs)

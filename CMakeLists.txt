@@ -28,7 +28,7 @@ juce_add_plugin(CircleChord
     COMPANY_NAME        "2155"
     PLUGIN_MANUFACTURER_CODE Dbao
     PLUGIN_CODE         Cc01
-    VERSION             0.6.3         # 插件版本号（前导 0，非盈利个人项目）
+    VERSION             0.7.1         # 插件版本号（前导 0，非盈利个人项目）
     FORMATS             VST3 Standalone
     PRODUCT_NAME        "CircleChord"
     IS_SYNTH            TRUE          # 声明为乐器(Synth)：FL Studio 将其放入通道机架、提供钢琴窗并直接接收 MIDI
@@ -39,13 +39,31 @@ juce_add_plugin(CircleChord
 )
 
 juce_add_binary_data(CircleChordFonts SOURCES
-    Assets/wqy.ttf              # 完整文泉驿微米黑：覆盖全部 UI 中文，避免子集缺字
-    Assets/Salt-Bold-2.ttf      # 免费商用英文艺术字体(TrueType)：界面标题（CircleChord）
+    # 正文字体（含中文）：均为子集，见 Assets/fonts/LICENSE.txt
+    Assets/fonts/UISansR.ttf       # Noto Sans SC Regular（OFL）
+    Assets/fonts/UISansB.ttf       # Noto Sans SC Bold（OFL）
+    Assets/fonts/UISerifR.ttf      # Noto Serif SC Regular（OFL）
+    Assets/fonts/UISerifB.ttf      # Noto Serif SC Bold（OFL）
+    Assets/fonts/UIPixel.ttf       # GNU Unifont 像素字体（OFL / GPLv2+ 例外）
+    # 英文专用正文（仅在英文界面下可选）
+    Assets/fonts/UILatinR.ttf      # Inter Regular（OFL）
+    Assets/fonts/UILatinB.ttf      # Inter Bold（OFL）
+    Assets/fonts/UIMono.ttf        # JetBrains Mono Regular（OFL）
+    Assets/fonts/UIMonoB.ttf       # JetBrains Mono Bold（OFL）
+    # 标题字体（拉丁）
+    Assets/Salt-Bold-2.ttf         # Salt：默认艺术标题
+    Assets/fonts/TitleOrbitron.ttf # Orbitron
+    Assets/fonts/TitleGrotesk.ttf  # Space Grotesk
+    Assets/fonts/TitleMono.ttf     # JetBrains Mono
+    Assets/fonts/TitleArcade.ttf   # Press Start 2P（像素标题）
     # Lucide 图标（ISC / 部分 MIT，见 Assets/icons/LICENSE.txt）：矢量绘制，按主题色上色
     Assets/icons/settings.svg
     Assets/icons/copy.svg
     Assets/icons/save.svg
     Assets/icons/trash.svg
+    Assets/icons/import.svg
+    # 默认背景图片（用户未导入时的「图片」背景）
+    Assets/bg_default.png
 )
 
 target_sources(CircleChord PRIVATE
@@ -53,6 +71,7 @@ target_sources(CircleChord PRIVATE
     Source/PluginEditor.cpp
     Source/ChordDetector.cpp
     Source/CircleOfFifths.cpp
+    Source/Background.cpp
     Source/Theme.cpp
     Source/ChordHistory.cpp
     Source/Localization.cpp

@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "ChordDetector.h"
 #include "ChordHistory.h"
+#include "Theme.h"
 
 class CircleChordProcessor : public juce::AudioProcessor
 {
@@ -50,9 +51,26 @@ public:
     int get3dStrength() const;   // 倾斜强度 0..2
     bool get3dHighlight() const;
     bool get3dThickness() const;
+    int get3dSpeed() const;          // 0=慢，1=标准，2=快
     bool getArrowEnabled() const;    // 是否显示进行箭头
     int getArrowColorMode() const;   // 0=跟随主题，1=彩色
     int getLanguage() const;         // 0=中文，1=English
+    int getCircleStyle() const;      // 0=环带，1=点阵
+    bool getChordWeb() const;        // 点阵下的和声连线
+    int getUiFont() const;           // AppFonts::UiFont
+    int getChordFont() const;        // 五度圈上的音名
+    int getTitleFont() const;        // AppFonts::TitleFont
+    int getAppearancePreset() const; // -1=自定义
+    bool getCustomColours() const;
+    juce::Colour getCustomColour(int slot) const;
+    int getBgStyle() const;          // 0=纯色，1=网格，2=渐变，3=极光，4=图片
+    int getBgIntensity() const;      // 0..100
+    bool getBgMotion() const;        // 背景是否飘动
+    juce::String getBgImagePath() const;   // 空 = 使用内置默认背景图
+    int getHueShift() const;         // 整体色相偏移 -180..180
+    int getEditorScale() const;      // 窗口缩放百分比 80..130
+    int getAnimLevel() const;        // 0=关，1=轻，2=标准，3=强
+    int getAnimFps() const;          // 0=30，1=60
     int getMelodyPrevPc() const { return melodyPrevPc; }
     int getMelodyCurrPc() const { return melodyCurrPc; }
     double getMelodyTimeMs() const { return melodyTimeMs; }
@@ -69,9 +87,35 @@ public:
     void set3dStrength(int v);
     void set3dHighlight(bool v);
     void set3dThickness(bool v);
+    void set3dSpeed(int v);
     void setArrowEnabled(bool v);
     void setArrowColorMode(int v);
     void setLanguage(int v);
+    void setCircleStyle(int v);
+    void setChordWeb(bool v);
+    void setUiFont(int v);
+    void setChordFont(int v);
+    void setTitleFont(int v);
+    void setCustomColours(bool v);
+    void setCustomColour(int slot, juce::Colour c);
+    void setBgStyle(int v);
+    void setBgIntensity(int v);
+    void setBgMotion(bool v);
+    void setBgImagePath(const juce::String& p);
+    void setHueShift(int v);
+    void setEditorScale(int v);      // 窗口缩放百分比
+    void setAnimLevel(int v);
+    void setAnimFps(int v);
+    void applyAppearancePreset(int id);   // 同时写入 palette/圈样式/背景/动效/字体
+
+    // 用户自定义主题槽（3 个）
+    static constexpr int numUserThemes = 3;
+    const UserTheme& getUserTheme(int slot) const;
+    bool getUserThemeMatches(int slot) const;      // 当前外观是否正好等于该槽
+    void saveUserTheme(int slot);                  // 把当前外观写入槽
+    void applyUserTheme(int slot);                 // 应用槽里的外观
+    juce::String exportThemeXml() const;           // 当前外观 → .cctheme 文本
+    bool importThemeXml(const juce::String& text); // 从 .cctheme 文本应用
 
     std::vector<int> getActiveNotesSnapshot() const;
 
@@ -106,6 +150,31 @@ private:
     int melodyPrevPc = -1;
     int melodyCurrPc = -1;
     double melodyTimeMs = 0.0;
+
+    // 外观（0.7.0）
+    int circleStyle = 0;         // 0=环带，1=点阵
+    bool chordWeb = false;
+    int uiFont = 0;
+    int chordFont = 0;
+    int titleFont = 0;
+    int appearancePreset = 0;    // -1=自定义
+    bool customColours = false;
+    std::array<juce::Colour, Theme::numColours> customPalette {};
+
+    // 背景与动效（0.7.0 Stage 2）
+    int bgStyle = 0;             // 0=纯色，1=网格，2=渐变，3=极光，4=图片
+    int bgIntensity = 60;        // 0..100
+    bool bgMotion = true;        // 背景飘动
+    juce::String bgImagePath;    // 用户导入的背景图（空=内置默认）
+    int hueShift = 0;            // 整体色相偏移 -180..180
+    int editorScale = 100;       // 窗口缩放百分比 80..130
+    int animLevel = 2;           // 0=关，1=轻，2=标准，3=强
+    int animFps = 1;             // 0=30Hz，1=60Hz
+    int tdSpeed = 1;             // 3D 过渡速度：0=慢，1=标准，2=快
+
+    std::array<UserTheme, numUserThemes> userThemes {};   // 用户主题槽
+    void captureCurrentTheme(UserTheme& out) const;
+    void applyThemeSnapshot(const UserTheme& u);
 
     void reevaluate();
 
