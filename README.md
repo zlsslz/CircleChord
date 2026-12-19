@@ -1,3 +1,7 @@
+### [English](#CircleChord) / [中文](#中文)
+
+## English
+
 # CircleChord
 https://github.com/zlsslz/CircleChord
 By zlsslz
@@ -24,10 +28,12 @@ See [`Releases/CHANGELOG.md`](Releases/CHANGELOG.md) for the full change log.
 
 ## Installation (Windows)
 
+> You can download the latest version from GitHub's [`Releases`](https://github.com/zlsslz/CircleChord/releases) page, which includes both the Windows version and the standalone build version.
+
 1. Copy the whole `CircleChord.vst3` folder to your VST# folder (e.g.`C:\Program Files\Common Files\VST3\`).
 2. In the FL Studio plugin manager, run **Refresh plugin list** (fast scan).
 3. Load it as an instrument in the channel rack (it provides a piano roll and receives MIDI).
-4. Select your language (in the first item of settings).
+4. Select language and theme according to the guide.
 5. Play or sequence notes to see the chord and transition arrow.
 
 The plugin is declared as a synth but produces no audio output (the output is silenced); use it as a visual analyzer alongside an instrument.
@@ -84,7 +90,9 @@ UI icons come from [Lucide](https://lucide.dev) and are used under the **ISC Lic
 
 ---
 
-# CircleChord 中文介绍
+## 中文
+
+# CircleChord
 https://github.com/zlsslz/CircleChord
 开发者：zlsslz
 
@@ -110,10 +118,12 @@ CircleChord是基于 JUCE 的 MIDI 和弦检测 VST3 插件。它实时识别当
 
 ## 安装（Windows）
 
+> 您可以在 GitHub 的 [`Releases`](https://github.com/zlsslz/CircleChord/releases) 页面下载最新版，包含 Windows 版本与 Standalone 构建版本。
+
 1. 把整个 `CircleChord.vst3` 文件夹复制到您的VST3文件夹（如`C:\Program Files\Common Files\VST3\`）。
 2. 在您的宿主软件中识别它。
 3. 将其作为乐器在通道机架中加载（提供钢琴窗并接收 MIDI）。
-4. 选择您的语言（在设置的第一项）。
+4. 根据向导选择语言和主题。
 5. 尝试弹奏或编写音符，查看效果。
 
 插件被声明为合成器但不产生音频输出（输出已静音），可作为可视化分析器与发声乐器配合使用。
