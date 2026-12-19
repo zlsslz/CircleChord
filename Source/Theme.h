@@ -92,6 +92,7 @@ struct UserTheme
     int animLevel = 2, animFps = 1;
     int hueShift = 0;                // 整体色相偏移 -180..180
     int glowStyle = 0;               // 外发光：0=硬边，1=柔光，2=关闭（放末尾）
+    int bgImageFit = 2;              // 图片背景适应方式：0=拉伸，1=适应，2=填充，3=平铺（放末尾）
 
     bool matches(const UserTheme& o) const
     {
@@ -99,7 +100,8 @@ struct UserTheme
             || uiFont != o.uiFont || chordFont != o.chordFont || titleFont != o.titleFont
             || bgStyle != o.bgStyle || bgIntensity != o.bgIntensity || bgMotion != o.bgMotion
             || animLevel != o.animLevel || animFps != o.animFps
-            || hueShift != o.hueShift || glowStyle != o.glowStyle)
+            || hueShift != o.hueShift || glowStyle != o.glowStyle
+            || bgImageFit != o.bgImageFit)
             return false;
 
         for (int i = 0; i < Theme::numColours; ++i)
@@ -118,6 +120,9 @@ public:
 
     static const std::vector<AppearancePreset>& presets();   // 8 套预设
     static juce::String colourSlotName(int slot);            // 颜色槽位名称（不翻译）
+
+    // 设置界面里 16 个色块的展示顺序（只影响界面排布，不影响枚举值与存档索引）
+    static const std::array<int, Theme::numColours>& colourSlotDisplayOrder();
 
     // 由调色板 + 自定义颜色覆盖得到实际使用的主题
     static Theme resolved(int paletteIndex, bool custom,

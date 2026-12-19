@@ -488,6 +488,7 @@ private:
 
     // 背景与动效（0.7.0 Stage 2，位于「显示」页）
     juce::ComboBox bgBox, animLevelBox, fpsBox;
+    juce::ComboBox bgFitBox;                     // 图片比例：拉伸 / 适应 / 填充 / 平铺
     juce::ComboBox windowSizeBox;                // 窗口大小（显示页）
     juce::ComboBox detectBox;                    // 按住合并：关 / 旧版 / 新版
     juce::Slider bgIntensity;
@@ -646,6 +647,38 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ConfirmOverlay)
 };
 
+// 首次运行「初始化」向导（0.7.4）：step 1 选语言，step 2 选主题
+class OnboardingOverlay : public juce::Component
+{
+public:
+    OnboardingOverlay(CircleChordProcessor& p, const Theme*& t,
+                      std::function<void()> changedCb,     // 外观/语言变化 → 刷新主界面与配色
+                      std::function<void()> finishedCb);   // 完成或跳过后标记已初始化
+    ~OnboardingOverlay() override;
+
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    void refresh();          // 主题变化后刷新控件配色
+    void rebuildTexts();     // 语言/主题变化后重设文案
+
+private:
+    juce::Rectangle<int> getCardBounds();
+    void setStep(int s);
+
+    CircleChordProcessor& proc;
+    const Theme*& theme;
+    std::function<void()> onChanged;
+    std::function<void()> onFinished;
+    int step = 0;            // 0=语言，1=主题
+
+    AppButtonLookAndFeel laf;
+    std::array<std::unique_ptr<CardButton>, 2> langCards;
+    std::array<std::unique_ptr<CardButton>, 8> presetCards;
+    juce::TextButton nextButton, backButton, skipButton;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(OnboardingOverlay)
+};
+
 // 标题层：画在圈组件之上，让节点波纹从标题下方穿过而不压字
 class TitleLayer : public juce::Component
 {
@@ -676,6 +709,8 @@ private:
     void closeTd();
     void showConfirm(std::function<void()> action);   // 清空和弦记录的二次确认
     void closeConfirm();
+    void openOnboarding();                            // 首次运行「初始化」向导
+    void closeOnboarding();
     void applyEditorScale();       // 按「窗口大小」重设尺寸
     void paintTitle(juce::Graphics&);   // 主标题（画在标题层里，压在圈之上）
 
@@ -691,6 +726,7 @@ private:
     std::unique_ptr<AboutOverlay> aboutOverlay;
     std::unique_ptr<TdOverlay> tdOverlay;
     std::unique_ptr<ConfirmOverlay> confirmOverlay;
+    std::unique_ptr<OnboardingOverlay> onboardingOverlay;
 
     AppButtonLookAndFeel btnLookAndFeel;
 

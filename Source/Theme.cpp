@@ -82,12 +82,12 @@ const std::vector<Theme>& ThemeManager::themes()
             juce::Colour(0xff1f7a2a),
             juce::Colour(0xff39ff14), juce::Colour(0xff1f7a2a), true
         },
-        {   // 7 单色：纯灰阶
+        {   // 7 单色：纯灰阶（0.7.4：根音白、和弦音灰，二者互换）
             "Mono",
             juce::Colour(0xff121212), juce::Colour(0xff1c1c1c),
             juce::Colour(0xff262626), juce::Colour(0xff3d3d3d),
             juce::Colour(0xffeeeeee), juce::Colour(0xff9a9a9a),
-            juce::Colour(0xffffffff), juce::Colour(0xffb8b8b8),
+            juce::Colour(0xffb8b8b8), juce::Colour(0xffffffff),
             juce::Colour(0xff1a1a1a), juce::Colour(0xffffffff),
             juce::Colour(0xffffffff), juce::Colour(0xff2a2a2a),
             juce::Colour(0xff4a4a4a),
@@ -169,6 +169,18 @@ juce::String ThemeManager::colourSlotName(int slot)
     }
 }
 
+const std::array<int, Theme::numColours>& ThemeManager::colourSlotDisplayOrder()
+{
+    // 按「底色 → 文字与控件 → 五度圈 → 点缀」分组，每组 4 个排成一行
+    static const std::array<int, Theme::numColours> order = {
+        Theme::Background, Theme::Panel,      Theme::SubPanel,   Theme::Accent,
+        Theme::Text,       Theme::TextDim,    Theme::Button,     Theme::ButtonOn,
+        Theme::RingTrack,  Theme::RingOutline, Theme::NoteActive, Theme::RootActive,
+        Theme::ChordCenter, Theme::Arrow,     Theme::BgGlow1,    Theme::BgGlow2
+    };
+    return order;
+}
+
 Theme ThemeManager::resolved(int paletteIndex, bool custom,
                              const std::array<juce::Colour, Theme::numColours>& overrides)
 {
@@ -235,6 +247,7 @@ std::unique_ptr<juce::XmlElement> ThemeManager::userThemeToXml(const UserTheme& 
     xml->setAttribute("animFps", u.animFps);
     xml->setAttribute("hueShift", u.hueShift);
     xml->setAttribute("glowStyle", u.glowStyle);
+    xml->setAttribute("bgImageFit", u.bgImageFit);
 
     juce::StringArray cols;
     for (int i = 0; i < Theme::numColours; ++i)
@@ -274,6 +287,7 @@ bool ThemeManager::userThemeFromXml(const juce::XmlElement& xml, UserTheme& out)
     out.animFps     = juce::jlimit(0, 1, xml.getIntAttribute("animFps", 1));
     out.hueShift    = juce::jlimit(-180, 180, xml.getIntAttribute("hueShift", 0));
     out.glowStyle   = juce::jlimit(0, 2, xml.getIntAttribute("glowStyle", 0));
+    out.bgImageFit  = juce::jlimit(0, 3, xml.getIntAttribute("bgImageFit", 2));
     out.used        = true;
     return true;
 }

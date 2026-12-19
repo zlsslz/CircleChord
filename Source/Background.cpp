@@ -27,9 +27,11 @@ void BackgroundPainter::setImage(const juce::Image& img)
 }
 
 void BackgroundPainter::paint(juce::Graphics& g, juce::Rectangle<int> area, const Theme& th,
-                              int style, float intensity, double timeSec, bool animate)
+                              int style, float intensity, double timeSec, bool animate,
+                              int imageFit)
 {
-    if (style <= 0 || intensity <= 0.001f) return;
+    if (style <= 0) return;
+    if (style != 4 && intensity <= 0.001f) return;   // 图片背景不受「背景强度」影响
 
     const float a = juce::jlimit(0.0f, 1.0f, intensity);
     const double t = animate ? timeSec : 0.0;
@@ -173,7 +175,7 @@ void BackgroundPainter::paint(juce::Graphics& g, juce::Rectangle<int> area, cons
             break;
         }
 
-        case 4:   // 图片：铺满窗口（cover 裁切），再按主题色压一层，保证文字可读
+        case 4:   // 图片：按「图片比例」绘制，0.7.4 起不再叠加半透明背景色，保留原图色彩
         {
             if (! bgImage.isValid()) break;
 
@@ -181,21 +183,48 @@ void BackgroundPainter::paint(juce::Graphics& g, juce::Rectangle<int> area, cons
             const float iw = (float) bgImage.getWidth(), ih = (float) bgImage.getHeight();
             if (iw <= 1.0f || ih <= 1.0f) break;
 
-            // cover：等比放大到刚好盖满，居中裁切
-            const float scale = juce::jmax(ar.getWidth() / iw, ar.getHeight() / ih);
-            const float dw = iw * scale, dh = ih * scale;
-            const float dx = ar.getCentreX() - dw * 0.5f;
-            const float dy = ar.getCentreY() - dh * 0.5f;
-
             g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-            g.drawImage(bgImage, juce::Rectangle<float>(dx, dy, dw, dh),
-                        juce::RectanglePlacement::stretchToFit, false);
 
-            // 主题背景色压光 + 主题色轻着色：强度越高越明显
-            g.setColour(th.background.withAlpha(0.30f + 0.28f * (1.0f - a)));
-            g.fillRect(area);
-            g.setColour(th.bgGlow1.withAlpha(0.10f * a));
-            g.fillRect(area);
+            juce::Graphics::ScopedSaveState clip(g);
+            g.reduceClipRegion(area);
+
+            const int fit = juce::jlimit(0, 3, imageFit);
+
+            if (fit == 0)   // 拉伸：忽略原始比例铺满窗口
+            {
+                g.drawImage(bgImage, ar, juce::RectanglePlacement::stretchToFit, false);
+            }
+            else if (fit == 1)   // 适应：完整显示图片，空白处露出主题底色
+            {
+                const float scale = juce::jmin(ar.getWidth() / iw, ar.getHeight() / ih);
+                const float dw = iw * scale, dh = ih * scale;
+                g.drawImage(bgImage,
+                            juce::Rectangle<float>(ar.getCentreX() - dw * 0.5f,
+                                                   ar.getCentreY() - dh * 0.5f, dw, dh),
+                            juce::RectanglePlacement::stretchToFit, false);
+            }
+            else if (fit == 3)   // 平铺：按图片原始像素尺寸重复排列
+            {
+                const int cols = juce::jmax(1, (int) std::ceil(ar.getWidth() / iw));
+                const int rows = juce::jmax(1, (int) std::ceil(ar.getHeight() / ih));
+                const float startX = ar.getX() - (cols * iw - ar.getWidth()) * 0.5f;
+                const float startY = ar.getY() - (rows * ih - ar.getHeight()) * 0.5f;
+                for (int r = 0; r < rows; ++r)
+                    for (int c = 0; c < cols; ++c)
+                        g.drawImage(bgImage,
+                                    juce::Rectangle<float>(startX + c * iw, startY + r * ih, iw, ih),
+                                    juce::RectanglePlacement::stretchToFit, false);
+            }
+            else             // 2 填充（默认）：等比放大到刚好盖满，居中裁切
+            {
+                const float scale = juce::jmax(ar.getWidth() / iw, ar.getHeight() / ih);
+                const float dw = iw * scale, dh = ih * scale;
+                g.drawImage(bgImage,
+                            juce::Rectangle<float>(ar.getCentreX() - dw * 0.5f,
+                                                   ar.getCentreY() - dh * 0.5f, dw, dh),
+                            juce::RectanglePlacement::stretchToFit, false);
+            }
+
             break;
         }
 

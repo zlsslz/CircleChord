@@ -166,6 +166,24 @@ namespace Loc
         { "默认背景图",     "Default image" },
         { "点击以替换背景图片", "Click to replace background image" },
         { "3D 倾斜",        "3D tilt" },
+
+        // ---- 0.7.4 图片比例与首次运行「初始化」向导 ----
+        { "图片比例",       "Image fit" },
+        { "拉伸",           "Stretch" },
+        { "适应",           "Fit" },
+        { "填充",           "Fill" },
+        { "平铺",           "Tile" },
+        { "欢迎使用 CircleChord", "Welcome to CircleChord" },
+        { "初始化",         "Setup" },
+        { "选择界面语言",   "Choose your language" },
+        { "选择主题",       "Choose a theme" },
+        { "简体中文界面",   "Simplified Chinese UI" },
+        { "英文界面",       "English UI" },
+        { "下一步",         "Next" },
+        { "上一步",         "Back" },
+        { "完成",           "Done" },
+        { "跳过",           "Skip" },
+        { "之后可在「设置」中随时更改", "You can change this later in Settings" },
         { "字体：Noto Sans SC / Noto Serif SC / Unifont / Inter / JetBrains Mono / "
           "Orbitron / Space Grotesk / Press Start 2P / Salt，均为免费商用许可，"
           "详见 Assets/fonts/LICENSE.txt。",

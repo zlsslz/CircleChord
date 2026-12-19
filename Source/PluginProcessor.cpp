@@ -373,6 +373,8 @@ int CircleChordProcessor::getBgStyle() const { return bgStyle; }
 int CircleChordProcessor::getBgIntensity() const { return bgIntensity; }
 bool CircleChordProcessor::getBgMotion() const { return bgMotion; }
 juce::String CircleChordProcessor::getBgImagePath() const { return bgImagePath; }
+int CircleChordProcessor::getBgImageFit() const { return bgImageFit; }
+bool CircleChordProcessor::getOnboarded() const { return onboarded; }
 int CircleChordProcessor::getHueShift() const { return hueShift; }
 int CircleChordProcessor::getEditorScale() const { return editorScale; }
 int CircleChordProcessor::getAnimLevel() const { return animLevel; }
@@ -429,6 +431,12 @@ void CircleChordProcessor::setBgImagePath(const juce::String& p)
     bgImagePath = p;
     appearancePreset = -1;
 }
+void CircleChordProcessor::setBgImageFit(int v)
+{
+    bgImageFit = juce::jlimit(0, 3, v);
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setOnboarded(bool v) { onboarded = v; }
 void CircleChordProcessor::setHueShift(int v)
 {
     hueShift = juce::jlimit(-180, 180, v);
@@ -502,6 +510,7 @@ void CircleChordProcessor::captureCurrentTheme(UserTheme& out) const
     out.animFps     = animFps;
     out.hueShift    = hueShift;
     out.glowStyle   = glowStyle;
+    out.bgImageFit  = bgImageFit;
 }
 
 void CircleChordProcessor::applyThemeSnapshot(const UserTheme& u)
@@ -523,6 +532,7 @@ void CircleChordProcessor::applyThemeSnapshot(const UserTheme& u)
     setAnimFps(u.animFps);
     setHueShift(u.hueShift);
     setGlowStyle(u.glowStyle);
+    setBgImageFit(u.bgImageFit);
 }
 
 const UserTheme& CircleChordProcessor::getUserTheme(int slot) const
@@ -613,6 +623,8 @@ void CircleChordProcessor::getStateInformation(juce::MemoryBlock& dest)
     xml.setAttribute("animFps", animFps);
     xml.setAttribute("glowStyle", glowStyle);
     xml.setAttribute("tdSpeed", tdSpeed);
+    xml.setAttribute("bgImageFit", bgImageFit);
+    xml.setAttribute("onboarded", onboarded);
 
     juce::String cols;
     for (int i = 0; i < Theme::numColours; ++i)
@@ -679,6 +691,9 @@ void CircleChordProcessor::setStateInformation(const void* data, int size)
         animFps = juce::jlimit(0, 1, xml->getIntAttribute("animFps", 1));
         glowStyle = juce::jlimit(0, 2, xml->getIntAttribute("glowStyle", 0));
         tdSpeed = juce::jlimit(0, 2, xml->getIntAttribute("tdSpeed", 1));
+        bgImageFit = juce::jlimit(0, 3, xml->getIntAttribute("bgImageFit", 2));
+        // 0.7.4 首次运行初始化向导：旧存档没有该字段，视为未完成（编辑器里有全局标记文件兜底）
+        onboarded = xml->getBoolAttribute("onboarded", false);
 
         auto cols = juce::StringArray::fromTokens(xml->getStringAttribute("customPalette"), ",", "");
         // 旧存档可能只有 13 个槽（未含背景光），按较小数量恢复，其余保持调色板默认

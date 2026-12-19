@@ -69,6 +69,8 @@ public:
     int getBgIntensity() const;      // 0..100
     bool getBgMotion() const;        // 背景是否飘动
     juce::String getBgImagePath() const;   // 空 = 使用内置默认背景图
+    int getBgImageFit() const;       // 图片背景比例：0=拉伸，1=适应，2=填充，3=平铺
+    bool getOnboarded() const;       // 是否已完成首次「初始化」向导
     int getHueShift() const;         // 整体色相偏移 -180..180
     int getEditorScale() const;      // 窗口缩放百分比 80..130
     int getAnimLevel() const;        // 0=关，1=轻，2=标准，3=强
@@ -107,6 +109,8 @@ public:
     void setBgIntensity(int v);
     void setBgMotion(bool v);
     void setBgImagePath(const juce::String& p);
+    void setBgImageFit(int v);       // 图片背景比例：0=拉伸，1=适应，2=填充，3=平铺
+    void setOnboarded(bool v);       // 首次「初始化」向导完成后置 true
     void setHueShift(int v);
     void setEditorScale(int v);      // 窗口缩放百分比
     void setAnimLevel(int v);
@@ -197,6 +201,8 @@ private:
     int bgIntensity = 60;        // 0..100
     bool bgMotion = true;        // 背景飘动
     juce::String bgImagePath;    // 用户导入的背景图（空=内置默认）
+    int bgImageFit = 2;          // 图片背景比例：0=拉伸，1=适应，2=填充，3=平铺
+    bool onboarded = false;      // 首次「初始化」向导是否已完成
     int hueShift = 0;            // 整体色相偏移 -180..180
     int editorScale = 100;       // 窗口缩放百分比 80..130
     int animLevel = 2;           // 0=关，1=轻，2=标准，3=强

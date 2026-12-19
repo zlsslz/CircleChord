@@ -28,7 +28,7 @@ juce_add_plugin(CircleChord
     COMPANY_NAME        "2155"
     PLUGIN_MANUFACTURER_CODE Dbao
     PLUGIN_CODE         Cc01
-    VERSION             0.7.3         # 插件版本号（前导 0，非盈利个人项目）
+    VERSION             0.7.4         # 插件版本号（前导 0，非盈利个人项目）
     FORMATS             VST3 Standalone
     PRODUCT_NAME        "CircleChord"
     IS_SYNTH            TRUE          # 声明为乐器(Synth)：FL Studio 将其放入通道机架、提供钢琴窗并直接接收 MIDI

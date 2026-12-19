@@ -694,7 +694,7 @@ SettingsContent::SettingsContent(CircleChordProcessor& p, const Theme*& t,
     };
 
     // 背景与动效（0.7.0 Stage 2）
-    for (auto* c : { &bgBox, &animLevelBox, &fpsBox, &windowSizeBox })
+    for (auto* c : { &bgBox, &bgFitBox, &animLevelBox, &fpsBox, &windowSizeBox })
     {
         c->setLookAndFeel(&laf);
         addAndMakeVisible(c);
@@ -730,6 +730,14 @@ SettingsContent::SettingsContent(CircleChordProcessor& p, const Theme*& t,
     {
         proc.setBgIntensity((int) bgIntensity.getValue());
         if (onChanged) onChanged();
+    };
+    bgFitBox.onChange = [this]
+    {
+        if (bgFitBox.getSelectedId() >= 1)
+        {
+            proc.setBgImageFit(bgFitBox.getSelectedId() - 1);
+            if (onChanged) onChanged();
+        }
     };
     bgMotionToggle.onClick = [this]
     {
@@ -896,6 +904,7 @@ void SettingsContent::syncControls()
     tdThicknessToggle.setToggleState(proc.get3dThickness(), juce::dontSendNotification);
 
     bgBox.setSelectedId(proc.getBgStyle() + 1, juce::dontSendNotification);
+    bgFitBox.setSelectedId(proc.getBgImageFit() + 1, juce::dontSendNotification);
     bgIntensity.setValue(proc.getBgIntensity(), juce::dontSendNotification);
     bgMotionToggle.setToggleState(proc.getBgMotion(), juce::dontSendNotification);
     hueShift.setValue(proc.getHueShift(), juce::dontSendNotification);
@@ -1065,6 +1074,13 @@ void SettingsContent::rebuildTexts()
     bgBox.addItem(Loc::tr("极光"), 4);
     bgBox.addItem(Loc::tr("图片"), 5);
 
+    // 图片比例（仅「图片」背景生效）
+    bgFitBox.clear(juce::dontSendNotification);
+    bgFitBox.addItem(Loc::tr("拉伸"), 1);
+    bgFitBox.addItem(Loc::tr("适应"), 2);
+    bgFitBox.addItem(Loc::tr("填充"), 3);
+    bgFitBox.addItem(Loc::tr("平铺"), 4);
+
     if (bgImageBtn != nullptr) updateBgImageBtnText();
 
     bgMotionToggle.setButtonText(Loc::tr("背景动画"));
@@ -1213,7 +1229,7 @@ void SettingsContent::refresh()
         if (themeImportBtn != nullptr)   themeImportBtn->setColours(theme->button, theme->ringOutline, theme->text);
 
         for (auto* c : { &keyBox, &modeBox, &circleBox, &notationBox, &langBox, &arrowColorBox,
-                         &glowBox, &bgBox, &animLevelBox, &fpsBox, &windowSizeBox, &detectBox })
+                         &glowBox, &bgBox, &bgFitBox, &animLevelBox, &fpsBox, &windowSizeBox, &detectBox })
             styleCombo(*c);
         styleSlider(bgIntensity);
         for (auto* t : { &arrowToggle, &flatsToggle, &passToggle, &sidebarToggle,
@@ -1406,11 +1422,17 @@ void SettingsContent::layoutAppearance(int x, int w)
 
     const int sw = (w - 3 * 8) / 4, sh = 36;
     const int swRows = (Theme::numColours + 3) / 4;
-    for (int i = 0; i < Theme::numColours; ++i)
     {
-        if (swatches[(size_t) i] == nullptr) continue;
-        const int col = i % 4, row = i / 4;
-        swatches[(size_t) i]->setBounds(x + col * (sw + 8), y + row * (sh + 8), sw, sh);
+        // 0.7.4：只改界面展示顺序（按语义分组），色槽索引与存档不变
+        const auto& order = ThemeManager::colourSlotDisplayOrder();
+        for (int k = 0; k < Theme::numColours; ++k)
+        {
+            const int slot = order[(size_t) k];
+            if (slot < 0 || slot >= Theme::numColours) continue;
+            if (swatches[(size_t) slot] == nullptr) continue;
+            const int col = k % 4, row = k / 4;
+            swatches[(size_t) slot]->setBounds(x + col * (sw + 8), y + row * (sh + 8), sw, sh);
+        }
     }
     y += swRows * (sh + 8) + 10;
 
@@ -1455,6 +1477,11 @@ void SettingsContent::layoutAppearance(int x, int w)
 
     // 「图片」背景用的导入/替换按钮（常驻，显示当前图片名）
     bgImageBtn->setBounds(x, y, w, 54); y += 62;
+
+    // 图片比例：拉伸 / 适应 / 填充 / 平铺
+    labelRects.push_back({ Loc::tr("图片比例"), { x, y, w, 20 }, 13.5f });
+    y += 22;
+    bgFitBox.setBounds(x, y, w, 28); y += 38;
 
     labelRects.push_back({ Loc::tr("背景强度"), { x, y, w, 20 }, 13.5f });
     y += 22;
@@ -1543,7 +1570,7 @@ void SettingsContent::resized()
                                              &flatsToggle, &passToggle, &sidebarToggle,
                                              &tdEnableToggle, &tdStrengthBox, &tdSpeedBox,
                                              &tdHighlightToggle, &tdThicknessToggle,
-                                             &bgBox, &bgIntensity, &bgMotionToggle, &animLevelBox, &fpsBox, &hueShift,
+                                             &bgBox, &bgFitBox, &bgIntensity, &bgMotionToggle, &animLevelBox, &fpsBox, &hueShift,
                                              &windowSizeBox,
                                              &miniList, &progCopyBtn, &progExportBtn, &progClearBtn };
     for (auto* c : pageWidgets)
@@ -1612,7 +1639,7 @@ void SettingsContent::resized()
             break;
         case TabAppearance:
             customToggle.setVisible(true);
-            bgBox.setVisible(true); bgIntensity.setVisible(true);
+            bgBox.setVisible(true); bgFitBox.setVisible(true); bgIntensity.setVisible(true);
             bgMotionToggle.setVisible(true); animLevelBox.setVisible(true);
             fpsBox.setVisible(true); hueShift.setVisible(true);
             if (bgImageBtn != nullptr) bgImageBtn->setVisible(true);
@@ -2218,6 +2245,237 @@ bool ConfirmOverlay::keyPressed(const juce::KeyPress& k)
     return false;
 }
 
+// ---------------- OnboardingOverlay ----------------
+
+// 全局「已完成初始化」标记文件：%APPDATA%\CircleChord\onboarded.flag
+// 删掉该文件（并重开新工程）即可重新看到初始化向导。
+static juce::File onboardingFlagFile()
+{
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+               .getChildFile("CircleChord").getChildFile("onboarded.flag");
+}
+
+OnboardingOverlay::OnboardingOverlay(CircleChordProcessor& p, const Theme*& t,
+                                     std::function<void()> changedCb,
+                                     std::function<void()> finishedCb)
+    : proc(p), theme(t), onChanged(std::move(changedCb)), onFinished(std::move(finishedCb))
+{
+    // step 1：语言卡片（每张卡片用自己的语言写自己的名字）
+    for (int i = 0; i < 2; ++i)
+    {
+        auto c = std::make_unique<CardButton>(i == 0 ? juce::String("Chinese") : juce::String("English"), "");
+        c->onClick = [this, i]
+        {
+            proc.setLanguage(i);
+            if (onChanged) onChanged();
+            rebuildTexts();
+        };
+        addAndMakeVisible(*c);
+        langCards[(size_t) i] = std::move(c);
+    }
+
+    // step 2：主题（与「主题」页相同的 8 个预设，点一下立即生效、可实时预览）
+    const auto& presets = ThemeManager::presets();
+    const auto& palettes = ThemeManager::themes();
+    for (int i = 0; i < (int) presetCards.size() && i < (int) presets.size(); ++i)
+    {
+        auto card = std::make_unique<CardButton>(presets[(size_t) i].name, "");
+        const auto& pal = palettes[(size_t) presets[(size_t) i].palette];
+        juce::Array<juce::Colour> dots;
+        dots.add(pal.background); dots.add(pal.panel); dots.add(pal.noteActive);
+        dots.add(pal.rootActive); dots.add(pal.accent);
+        card->setDots(dots);
+        card->onClick = [this, i]
+        {
+            proc.applyAppearancePreset(i);
+            if (onChanged) onChanged();
+            rebuildTexts();
+        };
+        addAndMakeVisible(*card);
+        presetCards[(size_t) i] = std::move(card);
+    }
+
+    nextButton.setLookAndFeel(&laf);
+    nextButton.onClick = [this]
+    {
+        if (step == 0) setStep(1);
+        else if (onFinished) onFinished();
+    };
+    addAndMakeVisible(nextButton);
+
+    backButton.setLookAndFeel(&laf);
+    backButton.onClick = [this] { setStep(0); };
+    addAndMakeVisible(backButton);
+
+    skipButton.setLookAndFeel(&laf);
+    skipButton.onClick = [this] { if (onFinished) onFinished(); };
+    addAndMakeVisible(skipButton);
+
+    rebuildTexts();
+    refresh();
+}
+
+OnboardingOverlay::~OnboardingOverlay()
+{
+    nextButton.setLookAndFeel(nullptr);
+    backButton.setLookAndFeel(nullptr);
+    skipButton.setLookAndFeel(nullptr);
+}
+
+juce::Rectangle<int> OnboardingOverlay::getCardBounds()
+{
+    const int cardW = juce::jlimit(420, 560, getWidth() - 48);
+    const int cardH = 506;
+    return { (getWidth() - cardW) / 2, (getHeight() - cardH) / 2, cardW, cardH };
+}
+
+void OnboardingOverlay::setStep(int s)
+{
+    step = juce::jlimit(0, 1, s);
+    rebuildTexts();
+    resized();
+    repaint();
+}
+
+void OnboardingOverlay::rebuildTexts()
+{
+    // 语言卡片
+    if (auto* c = langCards[0].get())
+    {
+        c->setDetails("Chinese", Loc::tr("简体中文界面"));
+        c->setSelected(proc.getLanguage() == 0);
+    }
+    if (auto* c = langCards[1].get())
+    {
+        c->setDetails("English", Loc::tr("英文界面"));
+        c->setSelected(proc.getLanguage() == 1);
+    }
+
+    // 主题卡片
+    const auto& presets = ThemeManager::presets();
+    const auto& palettes = ThemeManager::themes();
+    for (int i = 0; i < (int) presetCards.size() && i < (int) presets.size(); ++i)
+    {
+        if (presetCards[(size_t) i] == nullptr) continue;
+        const auto& p = presets[(size_t) i];
+        const juce::String style = p.circleStyle == 1 ? Loc::tr("点阵") : Loc::tr("环带");
+        presetCards[(size_t) i]->setDetails(p.name, palettes[(size_t) p.palette].name + " · " + style);
+        presetCards[(size_t) i]->setSelected(proc.getAppearancePreset() == i);
+    }
+
+    nextButton.setButtonText(step == 0 ? Loc::tr("下一步") : Loc::tr("完成"));
+    backButton.setButtonText(Loc::tr("上一步"));
+    skipButton.setButtonText(Loc::tr("跳过"));
+}
+
+void OnboardingOverlay::refresh()
+{
+    if (theme != nullptr)
+    {
+        for (auto& c : langCards)   if (c != nullptr) c->applyTheme(theme);
+        for (auto& c : presetCards) if (c != nullptr) c->applyTheme(theme);
+
+        auto styleBtn = [this](juce::TextButton& b, bool primary)
+        {
+            b.setColour(juce::TextButton::buttonColourId, primary ? theme->buttonOn : theme->button);
+            b.setColour(juce::TextButton::buttonOnColourId, theme->buttonOn);
+            b.setColour(juce::TextButton::textColourOffId, primary ? juce::Colours::white : theme->text);
+            b.setColour(juce::TextButton::textColourOnId, juce::Colours::white);
+        };
+        styleBtn(nextButton, true);
+        styleBtn(backButton, false);
+        styleBtn(skipButton, false);
+    }
+
+    rebuildTexts();
+    repaint();
+}
+
+void OnboardingOverlay::paint(juce::Graphics& g)
+{
+    g.fillAll(juce::Colours::black.withAlpha(0.62f));
+    if (theme == nullptr) return;
+
+    auto card = getCardBounds();
+    g.setColour(theme->panel);
+    g.fillRoundedRectangle(card.toFloat(), 12.0f);
+    g.setColour(theme->ringOutline.withAlpha(0.6f));
+    g.drawRoundedRectangle(card.toFloat(), 12.0f, 1.0f);
+
+    const int x = card.getX(), y = card.getY(), w = card.getWidth();
+
+    // 标题 + 步骤计数
+    g.setColour(theme->text);
+    g.setFont(AppFonts::font(21.0f, true));
+    g.drawText(Loc::tr("欢迎使用 CircleChord"), x + 24, y + 16, w - 130, 30,
+               juce::Justification::left, false);
+
+    g.setColour(theme->textDim);
+    g.setFont(AppFonts::font(13.0f));
+    g.drawText(Loc::tr("初始化") + "  " + juce::String(step + 1) + " / 2",
+               x + w - 124, y + 22, 100, 20, juce::Justification::right, false);
+
+    // 分隔线
+    g.setColour(theme->ringOutline.withAlpha(0.35f));
+    g.drawLine((float) x + 24, (float) y + 56, (float) x + w - 24, (float) y + 56, 1.0f);
+
+    // 步骤小标题
+    g.setColour(theme->text);
+    g.setFont(AppFonts::font(15.0f, true));
+    g.drawText(step == 0 ? Loc::tr("选择界面语言") : Loc::tr("选择主题"),
+               x + 24, y + 68, w - 48, 22, juce::Justification::left, false);
+
+    // 底部提示
+    g.setColour(theme->textDim);
+    g.setFont(AppFonts::font(12.5f));
+    g.drawText(Loc::tr("之后可在「设置」中随时更改"),
+               x + 24, card.getBottom() - 26, w - 48, 18, juce::Justification::left, false);
+}
+
+void OnboardingOverlay::resized()
+{
+    auto card = getCardBounds();
+    const int x = card.getX() + 24;
+    const int w = card.getWidth() - 48;
+    const int y = card.getY();
+
+    const int btnH = 34, bw = 96, gap = 10;
+    const int btnY = card.getBottom() - 62;
+
+    skipButton.setBounds(x, btnY + 10, 68, 22);
+    nextButton.setBounds(x + w - bw, btnY, bw, btnH);
+    backButton.setBounds(x + w - bw - gap - bw, btnY, bw, btnH);
+    backButton.setVisible(step == 1);
+
+    const bool langStep = (step == 0);
+
+    // step 1：两张语言卡片
+    {
+        const int cw = (w - 14) / 2;
+        for (int i = 0; i < 2; ++i)
+        {
+            if (auto* c = langCards[(size_t) i].get())
+            {
+                c->setVisible(langStep);
+                c->setBounds(x + i * (cw + 14), y + 136, cw, 96);
+            }
+        }
+    }
+
+    // step 2：主题卡片 2 列 × 4 行
+    {
+        const int cw = (w - 12) / 2;
+        for (int i = 0; i < (int) presetCards.size(); ++i)
+        {
+            if (auto* c = presetCards[(size_t) i].get())
+            {
+                c->setVisible(! langStep);
+                c->setBounds(x + (i % 2) * (cw + 12), y + 104 + (i / 2) * 82, cw, 74);
+            }
+        }
+    }
+}
+
 // ---------------- Editor ----------------
 CircleChordEditor::CircleChordEditor(CircleChordProcessor& p)
     : AudioProcessorEditor(&p), processor(p),
@@ -2243,6 +2501,16 @@ CircleChordEditor::CircleChordEditor(CircleChordProcessor& p)
     applyEditorScale();
     applyTheme();
     startTimerHz(30);
+
+    // 0.7.4 首次运行：弹出「初始化」向导（step1 语言 → step2 主题）。
+    // 全局标记文件存在时视为老用户，直接跳过。
+    if (! processor.getOnboarded())
+    {
+        if (onboardingFlagFile().existsAsFile())
+            processor.setOnboarded(true);
+        else
+            openOnboarding();
+    }
 }
 
 CircleChordEditor::~CircleChordEditor()
@@ -2251,6 +2519,7 @@ CircleChordEditor::~CircleChordEditor()
     closeAbout();
     closeTd();
     closeSettings();
+    closeOnboarding();
 }
 
 void CircleChordEditor::openSettings()
@@ -2348,6 +2617,36 @@ void CircleChordEditor::closeConfirm()
 {
     if (confirmOverlay != nullptr)
         confirmOverlay->setVisible(false);
+}
+
+void CircleChordEditor::openOnboarding()
+{
+    if (onboardingOverlay != nullptr || theme == nullptr) return;
+
+    onboardingOverlay = std::make_unique<OnboardingOverlay>(
+        processor, theme,
+        [this] { applyTheme(); },
+        [this]
+        {
+            processor.setOnboarded(true);
+            auto f = onboardingFlagFile();
+            f.getParentDirectory().createDirectory();
+            f.replaceWithText("1");
+            closeOnboarding();
+        });
+    onboardingOverlay->setBounds(canvas.getLocalBounds());
+    canvas.addAndMakeVisible(onboardingOverlay.get());
+    onboardingOverlay->toFront(false);
+    onboardingOverlay->refresh();
+}
+
+void CircleChordEditor::closeOnboarding()
+{
+    if (onboardingOverlay != nullptr)
+    {
+        canvas.removeChildComponent(onboardingOverlay.get());
+        onboardingOverlay.reset();
+    }
 }
 
 void CircleChordEditor::applyTheme()
@@ -2451,6 +2750,8 @@ void CircleChordEditor::applyTheme()
         tdOverlay->refresh();
     if (confirmOverlay != nullptr)
         confirmOverlay->refresh();
+    if (onboardingOverlay != nullptr)
+        onboardingOverlay->refresh();
 
     repaint();
 }
@@ -2472,6 +2773,8 @@ void CircleChordEditor::applyLanguage()
         tdOverlay->rebuildTexts();
     if (aboutOverlay != nullptr)
         aboutOverlay->rebuildTexts();
+    if (onboardingOverlay != nullptr)
+        onboardingOverlay->rebuildTexts();
 
     circle.setArrow(processor.getArrowEnabled(), processor.getArrowColorMode());
     historyPanel.refresh();
@@ -2557,7 +2860,8 @@ void CircleChordEditor::paint(juce::Graphics& g)
                         processor.getBgStyle(),
                         processor.getBgIntensity() / 100.0f,
                         tsec,
-                        processor.getBgMotion() && processor.getAnimLevel() > 0);
+                        processor.getBgMotion() && processor.getAnimLevel() > 0,
+                        processor.getBgImageFit());
     }
 
     if (processor.getSidebarCollapsed()) return;   // 折叠模式：不绘制右侧当前音符面板
@@ -2644,6 +2948,8 @@ void CircleChordEditor::resized()
         aboutOverlay->setBounds(canvas.getLocalBounds());
     if (confirmOverlay != nullptr)
         confirmOverlay->setBounds(canvas.getLocalBounds());
+    if (onboardingOverlay != nullptr)
+        onboardingOverlay->setBounds(canvas.getLocalBounds());
 }
 
 void CircleChordEditor::applyEditorScale()

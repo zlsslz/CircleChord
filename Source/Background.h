@@ -11,8 +11,10 @@ class BackgroundPainter
 public:
     void setImage(const juce::Image& img);   // 自定义背景图片（style 4 用）
 
+    // imageFit（style 4 图片背景）：0=拉伸，1=适应，2=填充（默认，新版 0.7.4 起无半透明遮罩），3=平铺
     void paint(juce::Graphics& g, juce::Rectangle<int> area, const Theme& th,
-               int style, float intensity, double timeSec, bool animate);
+               int style, float intensity, double timeSec, bool animate,
+               int imageFit = 2);
 
 private:
     void ensureNoise();
