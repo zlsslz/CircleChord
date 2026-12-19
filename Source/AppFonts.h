@@ -42,11 +42,10 @@ public:
     // 只有拉丁字形的字体：中文语言下不能做正文字体，但仍可用作和弦/标题字体
     static bool isLatinOnly(int id) { return id == Inter || id == UiMono || id == PressStart; }
 
-    // 正文（界面文字）：中文语言下排除纯拉丁字体；像素字体只用于和弦
+    // 正文（界面文字）：中文语言下排除纯拉丁字体
     static bool uiAllowed(int id)
     {
         if (id < 0 || id >= numUiFonts) return false;
-        if (id == PressStart) return false;
         if (isLatinOnly(id) && Loc::get() != Loc::English) return false;
         return true;
     }

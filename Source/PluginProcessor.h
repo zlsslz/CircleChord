@@ -44,6 +44,8 @@ public:
     int getKey() const;          // -1=无（按 C 处理），0..11=C..B
     int getChordNotation() const; // 0=音名，1=级数
     bool getReplaceOnHold() const;
+    int getDetectMode() const;   // 0=旧版（0.7.2），1=新版（分代判定）
+    int getHoldMergeMode() const; // 0=关，1=旧版，2=新版（设置页那一个下拉框的三个选项）
     int getCircleMode() const;   // 0=五度圈，1=半度圈
     int getPlayMode() const;     // 0=和弦模式，1=旋律模式
     bool getSidebarCollapsed() const;
@@ -71,6 +73,7 @@ public:
     int getEditorScale() const;      // 窗口缩放百分比 80..130
     int getAnimLevel() const;        // 0=关，1=轻，2=标准，3=强
     int getAnimFps() const;          // 0=30，1=60
+    int getGlowStyle() const;        // 外发光：0=硬边，1=柔光，2=关闭
     int getMelodyPrevPc() const { return melodyPrevPc; }
     int getMelodyCurrPc() const { return melodyCurrPc; }
     double getMelodyTimeMs() const { return melodyTimeMs; }
@@ -80,6 +83,8 @@ public:
     void setKey(int v);
     void setChordNotation(int v);
     void setReplaceOnHold(bool v);
+    void setDetectMode(int v);
+    void setHoldMergeMode(int v);    // 0=关（旧版不合并），1=旧版，2=新版
     void setCircleMode(int v);
     void setPlayMode(int v);
     void setSidebarCollapsed(bool v);
@@ -106,6 +111,7 @@ public:
     void setEditorScale(int v);      // 窗口缩放百分比
     void setAnimLevel(int v);
     void setAnimFps(int v);
+    void setGlowStyle(int v);        // 外发光：0=硬边，1=柔光，2=关闭
     void applyAppearancePreset(int id);   // 同时写入 palette/圈样式/背景/动效/字体
 
     // 用户自定义主题槽（3 个）
@@ -127,13 +133,38 @@ private:
     DetectedChord currentChord;
     mutable juce::CriticalSection dataLock;
 
-    bool gestureRecorded = false;  // 当前手势（两次全松之间）是否已写入过一条历史记录
+    // ---- 手势状态机（0.7.3，仅新版算法使用）--------------------------------
+    // 显示层（五度圈 / 当前音符面板）永远即时反映 activeNotes；
+    // 只有“写历史”这一步带时间维度：
+    //   · 起音分组：最后一个音按下后静默 groupMs 才结算，滚奏不会被拆成多条
+    //   · 松键静默：只剩松键变化时，静默 releaseMs 才结算
+    //   · 判定的“新旧代”由 committedNotes 区分，避免还压着的旧音混进新和弦
+    std::set<int> committedNotes;      // 最近一次写入历史时按住的音
+    DetectedChord committedChord;      // 最近一次写入历史的和弦
+    bool hasCommitted = false;         // 当前手势内是否写过历史
+    bool gestureRecorded = false;      // 旧版算法：当前手势是否已写入过一条
+    bool removedSinceCommit = false;   // 写入后是否松过旧音（松过 → 后续按音算新的一步）
+    bool lastWriteWasRelease = false;  // 上一条是否由“松键结算”写出（写出后按回原音要新增，不能覆盖）
+    double pressDueMs = 0.0;           // 起音分组结算时刻（0 = 无待结算）
+    double releaseDueMs = 0.0;         // 松键静默结算时刻（0 = 无待结算）
+
+    static constexpr double groupMs = 60.0;      // 起音分组窗口
+    static constexpr double releaseMs = 200.0;   // 松键后静默多久才认为换了和弦
+
+    void settleDue(double nowMs);
+    int extraCap() const { return getDetectMode() == 0 ? 99 : 1; }   // 旧版不限制多余音
+    void commitOnPressLocked();
+    void commitOnReleaseLocked();
+    void writePushLocked(const DetectedChord& c);
+    void writeReplaceLocked(const DetectedChord& c);
+    void resetGestureLocked();
 
     juce::AudioParameterInt* themeParam = nullptr;
     juce::AudioParameterBool* flatsParam = nullptr;
     juce::AudioParameterBool* passthroughParam = nullptr;
     juce::AudioParameterInt* keyParam = nullptr;
     juce::AudioParameterBool* replaceParam = nullptr;
+    juce::AudioParameterInt* detectModeParam = nullptr;
     juce::AudioParameterInt* circleModeParam = nullptr;
     juce::AudioParameterInt* playModeParam = nullptr;
     juce::AudioParameterBool* sidebarParam = nullptr;
@@ -170,6 +201,7 @@ private:
     int editorScale = 100;       // 窗口缩放百分比 80..130
     int animLevel = 2;           // 0=关，1=轻，2=标准，3=强
     int animFps = 1;             // 0=30Hz，1=60Hz
+    int glowStyle = 0;           // 外发光：0=硬边，1=柔光，2=关闭
     int tdSpeed = 1;             // 3D 过渡速度：0=慢，1=标准，2=快
 
     std::array<UserTheme, numUserThemes> userThemes {};   // 用户主题槽
@@ -177,6 +209,7 @@ private:
     void applyThemeSnapshot(const UserTheme& u);
 
     void reevaluate();
+    void reevaluateLocked();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CircleChordProcessor)
 };

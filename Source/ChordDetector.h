@@ -32,7 +32,9 @@ public:
 
     // activeNotes: MIDI note number -> 当前是否按下（含力度状态由调用方保证）
     // 传入当前所有发声的 MIDI 音符编号
-    DetectedChord detect(const std::vector<int>& activeMidiNotes) const;
+    // maxExtra: 允许的“多余音”个数上限（新版算法用 1，挡住 {E,G,F,A}→A5 这类垃圾匹配；
+    //           旧版算法传 99，保持 0.7.2 的原有行为）
+    DetectedChord detect(const std::vector<int>& activeMidiNotes, int maxExtra = 99) const;
 
     static const std::vector<ChordTemplate>& getTemplates();
 

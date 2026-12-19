@@ -1,6 +1,48 @@
 #include "CircleOfFifths.h"
 #include "AppFonts.h"
 
+namespace
+{
+    inline float ccSrgbToLinear(float c)
+    {
+        return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+    }
+
+    // 相对亮度（WCAG）：用于判断字色在某个底色上是否够醒目
+    inline float ccLuminance(const juce::Colour& c)
+    {
+        return 0.2126f * ccSrgbToLinear(c.getFloatRed())
+             + 0.7152f * ccSrgbToLinear(c.getFloatGreen())
+             + 0.0722f * ccSrgbToLinear(c.getFloatBlue());
+    }
+
+    // 把半透明色叠在不透明底色上，得到"眼睛最终看到的"颜色
+    inline juce::Colour ccBlendOver(const juce::Colour& base, const juce::Colour& top)
+    {
+        const float a = juce::jlimit(0.0f, 1.0f, top.getFloatAlpha());
+        return juce::Colour::fromFloatRGBA(base.getFloatRed()   * (1.0f - a) + top.getFloatRed()   * a,
+                                           base.getFloatGreen() * (1.0f - a) + top.getFloatGreen() * a,
+                                           base.getFloatBlue()  * (1.0f - a) + top.getFloatBlue()  * a,
+                                           1.0f);
+    }
+
+    // 字色：白字优先；白字对比度不足 3:1 才改近黑字
+    inline juce::Colour ccTextOnFill(const juce::Colour& fill)
+    {
+        const float l = ccLuminance(fill);
+        const float whiteContrast = 1.05f / (l + 0.05f);
+        return whiteContrast >= 3.0f ? juce::Colours::white.withAlpha(0.96f)
+                                     : juce::Colour(0xff14181f).withAlpha(0.93f);
+    }
+
+    // 与该字色相反的颜色，用作 1px 描边
+    inline juce::Colour ccOutlineOf(const juce::Colour& text)
+    {
+        return ccLuminance(text) > 0.5f ? juce::Colour(0xff000000).withAlpha(0.55f)
+                                        : juce::Colours::white.withAlpha(0.45f);
+    }
+}
+
 CircleOfFifths::CircleOfFifths()
 {
     setOpaque(false);
@@ -89,6 +131,16 @@ void CircleOfFifths::setAnim(int level)
     if (animLevel != level)
     {
         animLevel = level;
+        repaint();
+    }
+}
+
+void CircleOfFifths::setGlowStyle(int style)
+{
+    style = juce::jlimit(0, 2, style);
+    if (glowStyle != style)
+    {
+        glowStyle = style;
         repaint();
     }
 }
@@ -259,23 +311,25 @@ void CircleOfFifths::paint(juce::Graphics& g)
     // 动画状态（smoothPhi / smoothBeta）由 updateAnimation() 在固定 30Hz 定时器中推进，
     // paint 只读取当前值，保证重绘频率波动不会影响动画速度。
 
-    // 参考半径与相机距离（相机基于固定参考半径，避免随 R 循环依赖）
-    float avail = std::min(bounds.getWidth(), bounds.getHeight()) * 0.5f;
+    // 组件比五度圈本体大一圈（660 见方，超出画布的部分作装饰余量）：
+    // 五度圈本体仍按旧版 470 的几何绘制，R 不变；多出的空间给节点外发光与波纹。
+    static constexpr float kDecorPad = 95.0f;   // (660 - 470) / 2
+    const float avail = (std::min(bounds.getWidth(), bounds.getHeight())
+                         - 2.0f * kDecorPad) * 0.5f;
     const float margin = 16.0f;     // 描边、调式圆点、厚度下移所需余量
     float baseR = avail * 0.95f;
     float camD = 2.4f * baseR;
 
-    // 自适应 R：按最大透视放大预留空间，消除倾斜后的裁切（不改变窗口大小）
-    float R;
-    if (tdEnabled)
-    {
-        float sMax = camD / (camD - baseR * std::sin(gearBeta));
-        R = juce::jmin(baseR, (avail - margin) / sMax);
-    }
-    else
-    {
-        R = avail - margin;
-    }
+    // 可见区（画布范围）到盘心的最近距离，用来保证倾斜近侧（20° 档约 1.17 倍）也不出界
+    auto visible = getLocalBounds().toFloat();
+    if (auto* parent = getParentComponent())
+        visible = visible.getIntersection(parent->getLocalBounds().toFloat()
+                                          .translated((float) -getX(), (float) -getY()));
+    const float roomToEdge = juce::jmin(centre.x - visible.getX(), visible.getRight() - centre.x,
+                                        centre.y - visible.getY(), visible.getBottom() - centre.y);
+
+    // R 不随 3D 开关变化（不再"一倾斜就缩小"），只按可见余量留出一点倾斜透视的放大空间
+    float R = juce::jmin(avail - margin, roomToEdge / 1.17f);
     float r = R * 0.60f;
     float midR = (R + r) * 0.5f;
 
@@ -393,6 +447,18 @@ void CircleOfFifths::paint(juce::Graphics& g)
         auto labelPos = proj.project(a, midR);
         float scl = proj.scaleAt(a, midR);
         bool isKey = keyPc >= 0 && pc == keyPc;
+        bool active = isTone || isRoot;
+
+        // 该音名实际压着的底色：激活时是「和弦音/根音色」按动画 alpha 叠在环带底上
+        const juce::Colour fillUnder =
+            active ? ccBlendOver(th.ringTrack,
+                                 (isRoot ? th.rootActive : th.noteActive)
+                                     .withAlpha(juce::jlimit(0.55f, 1.0f, 0.92f * animBreath()
+                                                                  * (1.0f + animPulse() * 0.8f))))
+                   : th.ringTrack;
+
+        // 字色跟着实际底色走：激活音与调式主音自动选黑/白，其余用次级文字色
+        const juce::Colour textCol = (active || isKey) ? ccTextOnFill(fillUnder) : th.textDim;
 
         if (isKey)
         {
@@ -401,21 +467,28 @@ void CircleOfFifths::paint(juce::Graphics& g)
             auto kp = proj.project(a, R + 7.0f);
             g.setColour(keyColour);
             g.fillEllipse(kp.x - 3.5f, kp.y - 3.5f, 7.0f, 7.0f);
-            g.setColour(keyColour);
-            float fs = juce::jlimit(14.0f, 18.0f, 18.0f * scl);
-            g.setFont(AppFonts::chordFont(fs, true));
-            g.drawText(AppFonts::musicalText(ThemeManager::noteName(pc, useFlats)),
-                       labelPos.x - 28.0f, labelPos.y - 13.0f, 56.0f, 26.0f,
-                       juce::Justification::centred, false);
         }
-        else
+
         {
-            g.setColour((isTone || isRoot) ? juce::Colours::white.withAlpha(0.95f) : th.textDim);
-            float fs = juce::jlimit(14.0f, 18.0f, 18.0f * scl);
-            g.setFont(AppFonts::chordFont(fs, true));
-            g.drawText(AppFonts::musicalText(ThemeManager::noteName(pc, useFlats)),
-                       labelPos.x - 26.0f, labelPos.y - 12.0f, 52.0f, 24.0f,
-                       juce::Justification::centred, false);
+            const float fs = juce::jlimit(14.0f, 18.0f, 18.0f * scl);
+            const float w = isKey ? 56.0f : 52.0f;
+            const float h = isKey ? 26.0f : 24.0f;
+            juce::GlyphArrangement ga;
+            ga.addFittedText(AppFonts::chordFont(fs, true),
+                             AppFonts::musicalText(ThemeManager::noteName(pc, useFlats)),
+                             labelPos.x - w * 0.5f, labelPos.y - h * 0.5f, w, h,
+                             juce::Justification::centred, 1);
+            juce::Path tp;
+            ga.createPath(tp);
+
+            // 1px 反色描边：底色再怎么特殊，字形轮廓都还在
+            if (active || isKey)
+            {
+                g.setColour(ccOutlineOf(textCol));
+                g.strokePath(tp, juce::PathStrokeType(1.1f));
+            }
+            g.setColour(textCol);
+            g.fillPath(tp);
         }
     }
 
@@ -501,6 +574,27 @@ void CircleOfFifths::paintDots(juce::Graphics& g, float R, float r,
     const float rho = (R + r) * 0.5f;
     const float base = juce::jlimit(16.0f, 40.0f, R * 0.165f);
 
+    // 可见区域（父画布范围换算到本组件坐标）。组件向四边扩出画布，扩出的部分会被画布裁掉；
+    // 波纹只在可见区内扩散，靠近边界时用透明度收尾，不再出现被裁成的直边。
+    auto visible = getLocalBounds().toFloat();
+    if (auto* parent = getParentComponent())
+        visible = visible.getIntersection(parent->getLocalBounds().toFloat()
+                                          .translated((float) -getX(), (float) -getY()));
+
+    // 波纹统一上限：按未倾斜的 12 个节点到可见边界的最近距离取值，
+    // 让所有节点的波纹尺寸一致；倾斜时再逐点按实际位置收紧。
+    float ringRoom = 1.0e6f;
+    {
+        TiltProjector flat = proj;
+        flat.enabled = false;
+        for (int slot = 0; slot < 12; ++slot)
+        {
+            auto p = flat.project(slotAngleDeg(slot), rho);
+            ringRoom = std::min(ringRoom, std::min(std::min(p.x - visible.getX(), visible.getRight() - p.x),
+                                                      std::min(p.y - visible.getY(), visible.getBottom() - p.y)));
+        }
+    }
+
     auto angleOf = [this, &slotPcs](int pc)
     {
         const int slot = ThemeManager::pcToSlotForMode(pc, circleMode);
@@ -561,7 +655,18 @@ void CircleOfFifths::paintDots(juce::Graphics& g, float R, float r,
         discSquash = juce::AffineTransform(m00, m01, 0.0f, m01, m11, 0.0f);
     }
 
-    // 节点
+    // 节点分两遍绘制：先统一画完所有外发光与波纹（波纹层），再统一画所有圆点与音名（点阵层）。
+    // 若按单遍绘制，后画的节点会把先画节点的波纹盖住，于是出现"有的波纹在点下面、有的在点上面"。
+    struct NodeInfo
+    {
+        float x = 0.0f, y = 0.0f, rad = 0.0f, room = 0.0f, scl = 1.0f;
+        bool isRoot = false, isTone = false, isKey = false;
+        juce::Colour fillCol { juce::Colours::transparentBlack };
+    };
+
+    NodeInfo nodes[12];
+    const float breath = animBreath();
+
     for (int slot = 0; slot < 12; ++slot)
     {
         const int pc = slotPcs[slot];
@@ -576,68 +681,124 @@ void CircleOfFifths::paintDots(juce::Graphics& g, float R, float r,
 
         float rad = base * scl * (isRoot ? 1.10f : isTone ? 1.00f : 0.86f)
                     * (1.0f + ((isRoot || isTone) ? animPulse() : 0.0f));
-        const float breath = animBreath();
 
-        const juce::Colour fillCol = isRoot ? th.rootActive
-                                    : isTone ? th.noteActive
-                                             : th.ringTrack.withMultipliedAlpha(0.92f);
+        // 本节点可用的扩散余量：统一上限与"到可见边界实际距离"取小
+        const float nodeRoom = std::min(std::min(p.x - visible.getX(), visible.getRight() - p.x),
+                                        std::min(p.y - visible.getY(), visible.getBottom() - p.y));
 
-        if (isRoot || isTone)
+        auto& n = nodes[(size_t) slot];
+        n.x = p.x;
+        n.y = p.y;
+        n.rad = rad;
+        n.scl = scl;
+        n.room = juce::jmin(ringRoom, nodeRoom);
+        n.isRoot = isRoot;
+        n.isTone = isTone;
+        n.isKey = isKey;
+        n.fillCol = isRoot ? th.rootActive
+                   : isTone ? th.noteActive
+                            : th.ringTrack.withMultipliedAlpha(0.92f);
+    }
+
+    // ---- 第一遍：波纹层（外发光 + 击键 ripple） ----
+    if (glowStyle != 2)          // 2=关闭外发光
+    for (int slot = 0; slot < 12; ++slot)
+    {
+        const auto& n = nodes[(size_t) slot];
+        if (! (n.isRoot || n.isTone)) continue;
+
+        // 外发光（同样不超过可用余量，避免被画布裁出直边）
+        const float glowR = juce::jmin(n.rad * (glowStyle == 0 ? 1.7f : 1.9f),
+                                      juce::jmax(n.rad, n.room));
+        if (glowStyle == 0)
         {
-            // 外发光
-            g.setColour(fillCol.withAlpha(0.16f * breath));
-            g.fillEllipse(p.x - rad * 1.7f, p.y - rad * 1.7f, rad * 3.4f, rad * 3.4f);
-            g.setColour(fillCol.withAlpha(0.95f));
-            g.fillEllipse(p.x - rad, p.y - rad, rad * 2.0f, rad * 2.0f);
-            g.setColour(juce::Colours::white.withAlpha(0.22f));
-            g.drawEllipse(p.x - rad, p.y - rad, rad * 2.0f, rad * 2.0f, 1.2f);
+            // 硬边：与原先完全一致的实心圆
+            g.setColour(n.fillCol.withAlpha(0.16f * breath));
+            g.fillEllipse(n.x - glowR, n.y - glowR, glowR * 2.0f, glowR * 2.0f);
         }
         else
         {
-            g.setColour(fillCol);
-            g.fillEllipse(p.x - rad, p.y - rad, rad * 2.0f, rad * 2.0f);
+            // 柔光：中心略亮，向外按指数衰减到完全透明，边缘没有硬轮廓
+            const float aC = 0.30f * breath;
+            juce::ColourGradient grad(n.fillCol.withAlpha(aC), n.x, n.y,
+                                      n.fillCol.withAlpha(0.0f), n.x + glowR, n.y, true);
+            grad.addColour(0.30, n.fillCol.withAlpha(aC * 0.58f));
+            grad.addColour(0.55, n.fillCol.withAlpha(aC * 0.26f));
+            grad.addColour(0.78, n.fillCol.withAlpha(aC * 0.085f));
+            grad.addColour(0.92, n.fillCol.withAlpha(aC * 0.025f));
+            g.setGradientFill(grad);
+            g.fillEllipse(n.x - glowR, n.y - glowR, glowR * 2.0f, glowR * 2.0f);
+        }
+    }
+
+    for (int slot = 0; slot < 12; ++slot)
+    {
+        const int pc = slotPcs[slot];
+        const auto& n = nodes[(size_t) slot];
+        if (animLevel <= 0 || ! (n.isRoot || n.isTone)) continue;
+
+        // 击键 ripple：新按下的音从节点向外扩散一圈
+        const double age = juce::Time::getMillisecondCounterHiRes()
+                             - noteOnMs[(size_t) juce::jlimit(0, 11, pc)];
+        if (age < 0.0 || age >= 700.0) continue;
+
+        const float t = (float) (age / 700.0);
+        const float rr = n.rad + t * n.rad * 2.6f;
+        // 越接近可用边界，透明度按剩余距离衰减；到边界时正好为 0，避免直边裁切
+        const float edgeFade = juce::jlimit(0.0f, 1.0f, (n.room - rr) / 14.0f);
+        const float aR = (1.0f - t) * (animLevel == 3 ? 0.55f : animLevel == 1 ? 0.24f : 0.40f)
+                         * edgeFade;
+        if (aR > 0.004f)
+        {
+            g.setColour((n.isRoot ? th.rootActive : th.noteActive).withAlpha(aR));
+            g.drawEllipse(n.x - rr, n.y - rr, rr * 2.0f, rr * 2.0f, 1.6f);
+        }
+    }
+
+    // ---- 第二遍：点阵层（圆点 + 主音环 + 音名） ----
+    for (int slot = 0; slot < 12; ++slot)
+    {
+        const int pc = slotPcs[slot];
+        const auto& n = nodes[(size_t) slot];
+
+        if (n.isRoot || n.isTone)
+        {
+            g.setColour(n.fillCol.withAlpha(0.95f));
+            g.fillEllipse(n.x - n.rad, n.y - n.rad, n.rad * 2.0f, n.rad * 2.0f);
+            g.setColour(juce::Colours::white.withAlpha(0.22f));
+            g.drawEllipse(n.x - n.rad, n.y - n.rad, n.rad * 2.0f, n.rad * 2.0f, 1.2f);
+        }
+        else
+        {
+            g.setColour(n.fillCol);
+            g.fillEllipse(n.x - n.rad, n.y - n.rad, n.rad * 2.0f, n.rad * 2.0f);
             g.setColour(th.ringOutline.withMultipliedAlpha(0.85f));
-            g.drawEllipse(p.x - rad, p.y - rad, rad * 2.0f, rad * 2.0f, 1.2f);
+            g.drawEllipse(n.x - n.rad, n.y - n.rad, n.rad * 2.0f, n.rad * 2.0f, 1.2f);
         }
 
         // 调式主音：外圈高亮环
-        if (isKey)
+        if (n.isKey)
         {
             g.setColour(th.accent.withAlpha(0.9f));
-            const float kr = rad + 4.0f;
-            g.drawEllipse(p.x - kr, p.y - kr, kr * 2.0f, kr * 2.0f, 1.6f);
-        }
-
-        // 击键 ripple：新按下的音从节点向外扩散一圈
-        if (animLevel > 0 && (isRoot || isTone))
-        {
-            const double age = juce::Time::getMillisecondCounterHiRes()
-                                 - noteOnMs[(size_t) juce::jlimit(0, 11, pc)];
-            if (age >= 0.0 && age < 700.0)
-            {
-                const float t = (float) (age / 700.0);
-                const float rr = rad + t * rad * 2.6f;
-                const float aR = (1.0f - t) * (animLevel == 3 ? 0.55f : animLevel == 1 ? 0.24f : 0.40f);
-                g.setColour((isRoot ? th.rootActive : th.noteActive).withAlpha(aR));
-                g.drawEllipse(p.x - rr, p.y - rr, rr * 2.0f, rr * 2.0f, 1.6f);
-            }
+            const float kr = n.rad + 4.0f;
+            g.drawEllipse(n.x - kr, n.y - kr, kr * 2.0f, kr * 2.0f, 1.6f);
         }
 
         // 音名（画在节点内部）：跟随盘面整体旋转角（取盘心处的方向，避免逐点透视方向不同
         // 导致的歪斜/倒立），字号与环带一致；不做各向异性拉伸，字形保持正常比例
-        const bool lightFill = fillCol.getPerceivedBrightness() > 0.58f;
-        g.setColour((isRoot || isTone) ? (lightFill ? juce::Colours::black.withAlpha(0.86f)
-                                                    : juce::Colours::white.withAlpha(0.97f))
-                                       : (lightFill ? juce::Colours::black.withAlpha(0.78f)
-                                                    : th.text.withAlpha(0.88f)));
+        const bool lightFill = n.fillCol.getPerceivedBrightness() > 0.58f;
+        g.setColour((n.isRoot || n.isTone) ? (lightFill ? juce::Colours::black.withAlpha(0.86f)
+                                                        : juce::Colours::white.withAlpha(0.97f))
+                                           : (lightFill ? juce::Colours::black.withAlpha(0.78f)
+                                                        : th.text.withAlpha(0.88f)));
 
         {
-            const float fs = juce::jlimit(13.0f, 18.0f, 17.0f * scl);
+            const float fs = juce::jlimit(13.0f, 18.0f, 17.0f * n.scl);
             juce::GlyphArrangement ga;
-            ga.addFittedText(AppFonts::chordFont(fs, isRoot || isTone),
+            ga.addFittedText(AppFonts::chordFont(fs, n.isRoot || n.isTone),
                              AppFonts::musicalText(ThemeManager::noteName(pc, useFlats)),
-                             (int) std::floor(-rad), (int) std::floor(-fs * 0.72f),
-                             (int) std::ceil(rad * 2.0f), (int) std::ceil(fs * 1.44f),
+                             (int) std::floor(-n.rad), (int) std::floor(-fs * 0.72f),
+                             (int) std::ceil(n.rad * 2.0f), (int) std::ceil(fs * 1.44f),
                              juce::Justification::centred, 1);
             juce::Path tp;
             ga.createPath(tp);
@@ -645,7 +806,7 @@ void CircleOfFifths::paintDots(juce::Graphics& g, float R, float r,
             // 音名路径生成在原点附近：线性部分（透视压缩）后平移到节点中心，只变形不缩放
             const float a00 = discSquash.mat00, a01 = discSquash.mat01;
             const float a10 = discSquash.mat10, a11 = discSquash.mat11;
-            tp.applyTransform(juce::AffineTransform(a00, a01, p.x, a10, a11, p.y));
+            tp.applyTransform(juce::AffineTransform(a00, a01, n.x, a10, a11, n.y));
             g.fillPath(tp);
         }
     }

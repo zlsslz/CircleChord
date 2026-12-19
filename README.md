@@ -11,13 +11,14 @@ CircleChord is a JUCE-based MIDI chord-detection VST3 plugin. It recognizes chor
 ## Features
 
 - **Real-time detection** — 42 chord types, automatic slash chords for inversions, chord and melody modes.
+- **Time-aware merge** — chord recognition with three modes (off / legacy / new); rolled or two-hand chords stay one chord, releasing a note no longer rewrites history.
 - **Two circle layouts** — Circle of Fifths or chromatic; the chosen key always sits at twelve o'clock, and a fading arc arrow shows the motion from the previous chord.
 - **Two circle looks** — band or 12-node dot matrix; 3D perspective tilt towards the active note, with three strengths plus optional highlight, thickness and transition speed.
 - **Readable chords** — note names (`Cmaj7`) or roman-numeral degrees (`Imaj7`); optional chord-web lines in dot mode.
 - **Full visual customization** — 11 palettes and 8 presets, 16 individually editable colour slots, global hue shift, three font roles, five background styles (solid / grid / gradient / aurora / your own image), animation strength and frame rate.
 - **Themes you can keep** — three personal slots plus `.cctheme` import and export.
 - **Side panels** — recent progression (copy to clipboard or export) and the notes currently sounding.
-- **Comfort details** — window size 85–130 %, Chinese/English UI, sharp/flat preference, MIDI pass-through, and all appearance settings saved with the project.
+- **Comfort details** — window size 60–130 %, Chinese/English UI, sharp/flat preference, MIDI pass-through, and all appearance settings saved with the project.
 
 See [`Releases/CHANGELOG.md`](Releases/CHANGELOG.md) for the full change log.
 
@@ -96,13 +97,14 @@ CircleChord是基于 JUCE 的 MIDI 和弦检测 VST3 插件。它实时识别当
 ## 功能
 
 - **实时识别**：支持 42 种和弦，转位自动显示 slash 和弦（如 `C/E`），提供和弦与旋律两种模式。
+- **按住合并三档**：关 / 旧版 / 新版；滚奏与双手分开按的和弦不会被拆开，抬手不再改写已有记录。
 - **两种圈布局**：五度圈或半度圈；调式主音永远在正上方，渐隐弧形箭头表示从上个和弦到当前和弦的进行方向。
 - **两种圈样式**：环带与十二节点点阵；3D 透视倾斜朝向激活音，三档强度，可选高光、厚度与过渡速度。
 - **和弦记法**：可按音名（`Cmaj7`）或罗马数字级数（`Imaj7`）显示，点阵下可开和声连线。
 - **外观全面可调**：11 套配色与 8 套预设、16 个可单独编辑的颜色槽、整体色相偏移、三组字体、5 种背景（纯色 / 网格 / 渐变 / 极光 / 自定义图片）、动效强度与帧率。
 - **主题可保存**：3 个个人槽位，支持 `.cctheme` 导入导出。
 - **侧栏面板**：和弦进行记录（可复制、导出）与当前发声音符。
-- **更多功能**：窗口大小 85–130%，中英双语，升降号偏好，MIDI 透传，外观设置随工程保存等多种功能。
+- **更多功能**：窗口大小 60–130%，中英双语，升降号偏好，MIDI 透传，外观设置随工程保存等多种功能。
 
 各版本的具体改动见 [`Releases/CHANGELOG.md`](Releases/CHANGELOG.md)。
 

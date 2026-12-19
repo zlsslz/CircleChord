@@ -27,6 +27,9 @@ namespace Loc
         { "跟随主题",       "Follow theme" },
         { "彩色",           "Colorful" },
         { "按住合并",       "Merge while holding" },
+        { "关",             "Off" },
+        { "旧版",           "Legacy" },
+        { "新版",           "New" },
         { "使用降号（b / #）", "Use flats (b) or sharps (#)" },
         { "MIDI 透传",      "MIDI passthrough" },
         { "折叠侧边栏",     "Collapse sidebar" },
@@ -121,6 +124,9 @@ namespace Loc
         { "打开关于窗口",   "Open about window" },
         { "五度圈样式",     "Circle style" },
         { "作者：2155 · 五度圈和弦检测", "by 2155  ·  Chord detection on the circle" },
+        { "外发光",         "Outer glow" },
+        { "硬边",           "Hard edge" },
+        { "柔光",           "Soft glow" },
 
         // ---- 0.7.0 Stage 2 背景与动效 ----
         { "纯色",           "Solid" },

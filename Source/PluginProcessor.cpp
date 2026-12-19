@@ -12,6 +12,7 @@ CircleChordProcessor::CircleChordProcessor()
     addParameter(passthroughParam = new juce::AudioParameterBool({ "passthrough" }, "MIDI passthrough", true));
     addParameter(keyParam = new juce::AudioParameterInt({ "key" }, "Key", 0, 12, 1));
     addParameter(replaceParam = new juce::AudioParameterBool({ "replaceOnHold" }, "Replace on hold", true));
+    addParameter(detectModeParam = new juce::AudioParameterInt({ "detectMode" }, "Chord detection", 0, 1, 1));
     addParameter(circleModeParam = new juce::AudioParameterInt({ "circleMode" }, "Circle mode", 0, 1, 1));
     addParameter(playModeParam = new juce::AudioParameterInt({ "playMode" }, "Play mode", 0, 1, 0));
     addParameter(sidebarParam = new juce::AudioParameterBool({ "sidebarCollapsed" }, "Sidebar collapsed", false));
@@ -37,15 +38,30 @@ void CircleChordProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
 
+    const double sr = getSampleRate() > 0.0 ? getSampleRate() : 44100.0;
+    const double blockStartMs = juce::Time::getMillisecondCounterHiRes();
+    const double msPerSample = 1000.0 / sr;
+
     bool changed = false;
 
     for (const auto meta : midi)
     {
         const auto msg = meta.getMessage();
 
+        // 先把所有到期的手势结算跑到这个事件的时刻，再处理事件本身，
+        // 这样同一 block 内的事件顺序不会把时间先后压平
+        settleDue(blockStartMs + meta.samplePosition * msPerSample);
+
         if (msg.isNoteOn())
         {
-            activeNotes.insert(msg.getNoteNumber());
+            {
+                const juce::ScopedLock sl(dataLock);
+                activeNotes.insert(msg.getNoteNumber());
+
+                // 有新的按下：取消“松键静默”计时，重新开始起音分组窗口
+                releaseDueMs = 0.0;
+                pressDueMs = blockStartMs + meta.samplePosition * msPerSample + groupMs;
+            }
             changed = true;
 
             // 旋律模式：每个新音都作为一次单音过渡（上一个音 → 这个音）
@@ -58,18 +74,46 @@ void CircleChordProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
         }
         else if (msg.isNoteOff())
         {
+            {
+                const juce::ScopedLock sl(dataLock);
+
+                // 短按（比分组窗口还短）：先用“松之前”的音集把这一下结算掉，
+                // 否则一个 40ms 的和弦点一下就被丢掉了
+                if (getDetectMode() != 0 && pressDueMs > 0.0)
+                {
+                    pressDueMs = 0.0;
+                    commitOnPressLocked();
+                }
+            }
+
             activeNotes.erase(msg.getNoteNumber());
             changed = true;
+
             if (activeNotes.empty())
-                gestureRecorded = false;   // 全部松开：结束当前手势，下一个有效和弦将作为新条目
+            {
+                // 全部松开：当前手势结束，待结算全部作废
+                const juce::ScopedLock sl(dataLock);
+                resetGestureLocked();
+            }
+            else
+            {
+                // 松键不再直接改写记录：标记“松过旧音”，并起一个静默计时
+                const juce::ScopedLock sl(dataLock);
+                removedSinceCommit = true;
+                releaseDueMs = blockStartMs + meta.samplePosition * msPerSample + releaseMs;
+            }
         }
         else if (msg.isAllNotesOff() || msg.isAllSoundOff())
         {
             activeNotes.clear();
             changed = true;
-            gestureRecorded = false;
+            const juce::ScopedLock sl(dataLock);
+            resetGestureLocked();
         }
     }
+
+    // 收尾：把本 block 结束时刻之前到期的结算跑完
+    settleDue(blockStartMs + buffer.getNumSamples() * msPerSample);
 
     if (changed)
         reevaluate();
@@ -82,9 +126,18 @@ void CircleChordProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
 void CircleChordProcessor::reevaluate()
 {
     const juce::ScopedLock sl(dataLock);
+    reevaluateLocked();
+}
 
+void CircleChordProcessor::reevaluateLocked()
+{
     std::vector<int> notes(activeNotes.begin(), activeNotes.end());
-    currentChord = detector.detect(notes);
+    currentChord = detector.detect(notes, extraCap());
+
+    // 旧版算法（0.7.2 及以前）：每次按键变化都拿“当前所有按住的音”直接判定并写历史。
+    // 新版算法把“写历史”交给 settleDue()，这里只负责显示。
+    if (getDetectMode() != 0)
+        return;
 
     if (currentChord.valid && currentChord.templateIndex >= 0)
     {
@@ -107,6 +160,133 @@ void CircleChordProcessor::reevaluate()
     }
 }
 
+// ============================ 新版手势状态机 ============================
+
+void CircleChordProcessor::settleDue(double nowMs)
+{
+    if (getDetectMode() == 0)
+        return;   // 旧版算法不需要延迟结算
+
+    const juce::ScopedLock sl(dataLock);
+
+    // 先结算“起音分组”，再结算“松键静默”：新按下优先于松键的结果
+    if (pressDueMs > 0.0 && nowMs >= pressDueMs)
+    {
+        pressDueMs = 0.0;
+        commitOnPressLocked();
+    }
+    if (releaseDueMs > 0.0 && nowMs >= releaseDueMs)
+    {
+        releaseDueMs = 0.0;
+        commitOnReleaseLocked();
+    }
+}
+
+void CircleChordProcessor::resetGestureLocked()
+{
+    hasCommitted = false;
+    committedNotes.clear();
+    removedSinceCommit = false;
+    pressDueMs = 0.0;
+    releaseDueMs = 0.0;
+    gestureRecorded = false;   // 旧版算法的手势标记一并复位
+    lastWriteWasRelease = false;
+}
+
+void CircleChordProcessor::writePushLocked(const DetectedChord& c)
+{
+    // 新版写法：与上一条同根音同类型时原地更新，不做成第二行
+    history.pushMerged(c.rootPc, c.templateIndex, c.bassPc, c.isInversion,
+                       juce::Time::getMillisecondCounterHiRes());
+    committedChord = c;
+    committedNotes = activeNotes;
+    hasCommitted = true;
+    removedSinceCommit = false;
+    lastWriteWasRelease = false;
+}
+
+void CircleChordProcessor::writeReplaceLocked(const DetectedChord& c)
+{
+    history.replaceLast(c.rootPc, c.templateIndex, c.bassPc, c.isInversion,
+                        juce::Time::getMillisecondCounterHiRes());
+    committedChord = c;
+    committedNotes = activeNotes;
+    hasCommitted = true;
+    removedSinceCommit = false;
+    lastWriteWasRelease = false;
+}
+
+void CircleChordProcessor::commitOnPressLocked()
+{
+    if (activeNotes.empty())
+        return;
+
+    std::vector<int> notes(activeNotes.begin(), activeNotes.end());
+    const DetectedChord cAll = detector.detect(notes, extraCap());
+
+    // 本手势第一条
+    if (! hasCommitted)
+    {
+        if (cAll.templateIndex >= 0)
+            writePushLocked(cAll);
+        return;
+    }
+
+    // 只按“这一代新按下的音”单独成和弦，是“换了手型”的强信号：
+    // C 大三还压着弹 F 大三时，绝不能用混合集合去凑成 Fmaj9。
+    std::set<int> added;
+    for (int n : notes)
+        if (committedNotes.find(n) == committedNotes.end())
+            added.insert(n);
+
+    if (added.size() >= 2)
+    {
+        std::vector<int> addedVec(added.begin(), added.end());
+        const DetectedChord cNew = detector.detect(addedVec, extraCap());
+
+        if (cNew.templateIndex >= 0
+            && (removedSinceCommit
+                || cNew.rootPc != committedChord.rootPc
+                || cNew.templateIndex != committedChord.templateIndex))
+        {
+            writePushLocked(cNew);
+            return;
+        }
+    }
+
+    if (cAll.templateIndex < 0)
+        return;   // 凑不出名字：不动历史，等后续事件
+
+    // 松过旧音 → 一定是新的一步；纯加音 → 按住合并决定“覆盖”还是“新增”。
+    // 但上一条记录是“松键”写出来的（C E G 松掉 E 记成 C5）时，再按回 E 必须新增，
+    // 否则刚记下的 C5 会立刻被覆盖掉，历史里只剩一连串 C。
+    if (removedSinceCommit || lastWriteWasRelease)
+        writePushLocked(cAll);
+    else if (getReplaceOnHold())
+        writeReplaceLocked(cAll);
+    else
+        writePushLocked(cAll);
+}
+
+void CircleChordProcessor::commitOnReleaseLocked()
+{
+    if (activeNotes.empty() || ! hasCommitted)
+        return;
+
+    std::vector<int> notes(activeNotes.begin(), activeNotes.end());
+    const DetectedChord c = detector.detect(notes, extraCap());
+
+    if (c.templateIndex < 0)
+        return;
+
+    // 只比较根音 + 和弦类型：单纯换低音（转位）不算换和弦
+    if (c.rootPc == committedChord.rootPc && c.templateIndex == committedChord.templateIndex)
+        return;
+
+    writePushLocked(c);
+    lastWriteWasRelease = true;
+}
+
 DetectedChord CircleChordProcessor::getChordSnapshot() const
 {
     const juce::ScopedLock sl(dataLock);
@@ -124,6 +304,13 @@ bool CircleChordProcessor::getUseFlats() const { return flatsParam->get(); }
 bool CircleChordProcessor::getPassthrough() const { return passthroughParam->get(); }
 int CircleChordProcessor::getKey() const { return keyParam->get() - 1; }
 bool CircleChordProcessor::getReplaceOnHold() const { return replaceParam->get(); }
+int CircleChordProcessor::getDetectMode() const { return detectModeParam->get(); }
+
+int CircleChordProcessor::getHoldMergeMode() const
+{
+    if (getDetectMode() != 0) return 2;          // 新版
+    return getReplaceOnHold() ? 1 : 0;           // 旧版 / 关
+}
 int CircleChordProcessor::getCircleMode() const { return circleModeParam->get(); }
 int CircleChordProcessor::getPlayMode() const { return playModeParam->get(); }
 bool CircleChordProcessor::getSidebarCollapsed() const { return sidebarParam->get(); }
@@ -146,6 +333,22 @@ void CircleChordProcessor::setUseFlats(bool v) { *flatsParam = v; }
 void CircleChordProcessor::setPassthrough(bool v) { *passthroughParam = v; }
 void CircleChordProcessor::setKey(int v) { *keyParam = juce::jlimit(0, 12, v + 1); }
 void CircleChordProcessor::setReplaceOnHold(bool v) { *replaceParam = v; }
+void CircleChordProcessor::setDetectMode(int v) { *detectModeParam = juce::jlimit(0, 1, v); }
+
+void CircleChordProcessor::setHoldMergeMode(int v)
+{
+    v = juce::jlimit(0, 2, v);
+    if (v == 2)
+    {
+        setDetectMode(1);
+        setReplaceOnHold(true);      // 新版里等价于“按住加音算演进”
+    }
+    else
+    {
+        setDetectMode(0);
+        setReplaceOnHold(v == 1);
+    }
+}
 void CircleChordProcessor::setCircleMode(int v) { *circleModeParam = v; }
 void CircleChordProcessor::setPlayMode(int v) { *playModeParam = v; }
 void CircleChordProcessor::setSidebarCollapsed(bool v) { *sidebarParam = v; }
@@ -174,6 +377,7 @@ int CircleChordProcessor::getHueShift() const { return hueShift; }
 int CircleChordProcessor::getEditorScale() const { return editorScale; }
 int CircleChordProcessor::getAnimLevel() const { return animLevel; }
 int CircleChordProcessor::getAnimFps() const { return animFps; }
+int CircleChordProcessor::getGlowStyle() const { return glowStyle; }
 juce::Colour CircleChordProcessor::getCustomColour(int slot) const
 {
     return customPalette[(size_t) juce::jlimit(0, Theme::numColours - 1, slot)];
@@ -232,7 +436,7 @@ void CircleChordProcessor::setHueShift(int v)
 }
 void CircleChordProcessor::setEditorScale(int v)
 {
-    editorScale = juce::jlimit(80, 130, v);
+    editorScale = juce::jlimit(60, 130, v);
 }
 void CircleChordProcessor::setAnimLevel(int v)
 {
@@ -242,6 +446,11 @@ void CircleChordProcessor::setAnimLevel(int v)
 void CircleChordProcessor::setAnimFps(int v)
 {
     animFps = juce::jlimit(0, 1, v);
+    appearancePreset = -1;
+}
+void CircleChordProcessor::setGlowStyle(int v)
+{
+    glowStyle = juce::jlimit(0, 2, v);
     appearancePreset = -1;
 }
 void CircleChordProcessor::setCustomColour(int slot, juce::Colour c)
@@ -267,6 +476,7 @@ void CircleChordProcessor::applyAppearancePreset(int id)
     bgMotion = true;
     animLevel = p.animLevel;
     animFps = p.animFps;
+    glowStyle = p.glowStyle;
     customColours = false;
     appearancePreset = id;
 }
@@ -291,6 +501,7 @@ void CircleChordProcessor::captureCurrentTheme(UserTheme& out) const
     out.animLevel   = animLevel;
     out.animFps     = animFps;
     out.hueShift    = hueShift;
+    out.glowStyle   = glowStyle;
 }
 
 void CircleChordProcessor::applyThemeSnapshot(const UserTheme& u)
@@ -311,6 +522,7 @@ void CircleChordProcessor::applyThemeSnapshot(const UserTheme& u)
     setAnimLevel(u.animLevel);
     setAnimFps(u.animFps);
     setHueShift(u.hueShift);
+    setGlowStyle(u.glowStyle);
 }
 
 const UserTheme& CircleChordProcessor::getUserTheme(int slot) const
@@ -373,6 +585,7 @@ void CircleChordProcessor::getStateInformation(juce::MemoryBlock& dest)
     xml.setAttribute("keySel", getKey() + 1);   // 0=无，1..12=C..B
     xml.setAttribute("chordNotation", getChordNotation());
     xml.setAttribute("replaceOnHold", getReplaceOnHold());
+    xml.setAttribute("detectMode", getDetectMode());
     xml.setAttribute("circleMode", getCircleMode());
     xml.setAttribute("playMode", getPlayMode());
     xml.setAttribute("sidebarCollapsed", getSidebarCollapsed());
@@ -398,6 +611,7 @@ void CircleChordProcessor::getStateInformation(juce::MemoryBlock& dest)
     xml.setAttribute("editorScale", editorScale);
     xml.setAttribute("animLevel", animLevel);
     xml.setAttribute("animFps", animFps);
+    xml.setAttribute("glowStyle", glowStyle);
     xml.setAttribute("tdSpeed", tdSpeed);
 
     juce::String cols;
@@ -434,6 +648,7 @@ void CircleChordProcessor::setStateInformation(const void* data, int size)
                              : xml->getIntAttribute("key", 0) + 1;
         setKey(keySel - 1);
         setReplaceOnHold(xml->getBoolAttribute("replaceOnHold", true));
+        setDetectMode(xml->getIntAttribute("detectMode", 1));
         setCircleMode(xml->getIntAttribute("circleMode", 1));
         setPlayMode(xml->getIntAttribute("playMode", 0));
         setSidebarCollapsed(xml->getBoolAttribute("sidebarCollapsed", false));
@@ -459,9 +674,10 @@ void CircleChordProcessor::setStateInformation(const void* data, int size)
         bgMotion = xml->getBoolAttribute("bgMotion", true);
         bgImagePath = xml->getStringAttribute("bgImage");
         hueShift = juce::jlimit(-180, 180, xml->getIntAttribute("hueShift", 0));
-        editorScale = juce::jlimit(80, 130, xml->getIntAttribute("editorScale", 100));
+        editorScale = juce::jlimit(60, 130, xml->getIntAttribute("editorScale", 100));
         animLevel = juce::jlimit(0, 3, xml->getIntAttribute("animLevel", 2));
         animFps = juce::jlimit(0, 1, xml->getIntAttribute("animFps", 1));
+        glowStyle = juce::jlimit(0, 2, xml->getIntAttribute("glowStyle", 0));
         tdSpeed = juce::jlimit(0, 2, xml->getIntAttribute("tdSpeed", 1));
 
         auto cols = juce::StringArray::fromTokens(xml->getStringAttribute("customPalette"), ",", "");

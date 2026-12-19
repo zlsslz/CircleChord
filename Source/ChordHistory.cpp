@@ -35,14 +35,58 @@ void ChordHistory::replaceLast(int rootPc, int templateIndex, int bassPc, bool i
         return;
     }
 
+    auto same = [&](const HistoryEntry& e)
+    {
+        return e.rootPc == rootPc && e.templateIndex == templateIndex && e.bassPc == bassPc;
+    };
+
     auto& last = entries.back();
-    if (last.rootPc == rootPc && last.templateIndex == templateIndex && last.bassPc == bassPc)
+    if (same(last))
     {
         last.timeMs = timeMs;   // 内容未变，仅刷新箭头渐隐计时
         return;
     }
 
     last = { rootPc, templateIndex, bassPc, inversion, timeMs };
+
+    // 覆盖后若与上一条完全相同，两条合并成一条（否则列表里会出现连续的重复和弦）
+    if (entries.size() >= 2)
+    {
+        const auto& prev = entries[entries.size() - 2];
+        const auto& cur = entries.back();
+        if (prev.rootPc == cur.rootPc && prev.templateIndex == cur.templateIndex
+            && prev.bassPc == cur.bassPc)
+        {
+            const double keepTime = prev.timeMs;
+            entries.pop_back();
+            entries.back().timeMs = keepTime;
+        }
+    }
+}
+
+void ChordHistory::pushMerged(int rootPc, int templateIndex, int bassPc, bool inversion, double timeMs)
+{
+    if (templateIndex < 0)
+        return;
+
+    const juce::ScopedLock sl(lock);
+
+    if (! entries.empty())
+    {
+        auto& last = entries.back();
+        if (last.rootPc == rootPc && last.templateIndex == templateIndex)
+        {
+            // 同根音同类型：只更新低音/转位与时间，不新增一行
+            last.bassPc = bassPc;
+            last.inversion = inversion;
+            last.timeMs = timeMs;
+            return;
+        }
+    }
+
+    entries.push_back({ rootPc, templateIndex, bassPc, inversion, timeMs });
+    while (entries.size() > maxEntries)
+        entries.pop_front();
 }
 
 std::vector<HistoryEntry> ChordHistory::snapshot() const

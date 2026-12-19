@@ -23,6 +23,10 @@ public:
     // 替换最新一条记录（用于"按住期间和弦演进"：加音/减音后不新增条目）
     void replaceLast(int rootPc, int templateIndex, int bassPc, bool inversion, double timeMs);
 
+    // 新版算法用：与上一条「同根音 + 同和弦类型」时原地更新（只换低音/转位不新增条目），
+    // 完全相同则直接丢弃，避免列表里出现看起来一模一样的连续和弦。
+    void pushMerged(int rootPc, int templateIndex, int bassPc, bool inversion, double timeMs);
+
     std::vector<HistoryEntry> snapshot() const;
 
     // 最近一次有效切换（用于箭头），无则 nullptr

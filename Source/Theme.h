@@ -75,6 +75,7 @@ struct AppearancePreset
     int animLevel = 2;       // 0=关，1=轻，2=标准，3=强
     int animFps = 1;         // 0=30Hz，1=60Hz
     int chordFont = -1;      // -1 = 跟随 uiFont（放在末尾，保持既有初始化顺序）
+    int glowStyle = 0;       // 外发光：0=硬边，1=柔光，2=关闭（同样放在末尾）
 };
 
 // 用户自定义主题槽位（3 个）：保存一整套外观，可导出 / 导入成文件
@@ -90,6 +91,7 @@ struct UserTheme
     bool bgMotion = true;
     int animLevel = 2, animFps = 1;
     int hueShift = 0;                // 整体色相偏移 -180..180
+    int glowStyle = 0;               // 外发光：0=硬边，1=柔光，2=关闭（放末尾）
 
     bool matches(const UserTheme& o) const
     {
@@ -97,7 +99,7 @@ struct UserTheme
             || uiFont != o.uiFont || chordFont != o.chordFont || titleFont != o.titleFont
             || bgStyle != o.bgStyle || bgIntensity != o.bgIntensity || bgMotion != o.bgMotion
             || animLevel != o.animLevel || animFps != o.animFps
-            || hueShift != o.hueShift)
+            || hueShift != o.hueShift || glowStyle != o.glowStyle)
             return false;
 
         for (int i = 0; i < Theme::numColours; ++i)

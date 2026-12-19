@@ -178,6 +178,12 @@ public:
         if (sub != s) { sub = s; repaint(); }
     }
 
+    // 字号（与「和弦进行」列表统一用 13pt）
+    void setTextHeight(float h)
+    {
+        if (h != textHeight) { textHeight = h; repaint(); }
+    }
+
     void paintButton(juce::Graphics& g, bool over, bool down) override
     {
         auto b = getLocalBounds().toFloat().reduced(0.5f);
@@ -200,7 +206,7 @@ public:
         if (sub.isEmpty())
         {
             g.setColour(fgColour.withAlpha(down ? 0.75f : 1.0f));
-            g.setFont(AppFonts::font(15.0f));
+            g.setFont(AppFonts::font(textHeight));
             g.drawText(getButtonText(), textArea, juce::Justification::centred, false);
         }
         else
@@ -226,6 +232,7 @@ private:
     const void* data;
     size_t dataSize;
     juce::String sub;
+    float textHeight = 15.0f;
     std::unique_ptr<juce::Drawable> drawable;
     juce::Colour bgColour { 0xff2a2f3a }, borderColour { 0xff3a4150 }, fgColour { juce::Colours::white };
 };
@@ -472,8 +479,8 @@ private:
 
     // 五度圈 / 功能页
     juce::ToggleButton chordWebToggle;
-    juce::ComboBox keyBox, modeBox, circleBox, notationBox, langBox, arrowColorBox;
-    juce::ToggleButton arrowToggle, replaceToggle, flatsToggle, passToggle, sidebarToggle;
+    juce::ComboBox keyBox, modeBox, circleBox, notationBox, langBox, arrowColorBox, glowBox;
+    juce::ToggleButton arrowToggle, flatsToggle, passToggle, sidebarToggle;
 
     // 3D 倾斜（原「3D 设置」独立卡片的内容，已并入自定义外观页）
     juce::ToggleButton tdEnableToggle, tdHighlightToggle, tdThicknessToggle;
@@ -482,6 +489,7 @@ private:
     // 背景与动效（0.7.0 Stage 2，位于「显示」页）
     juce::ComboBox bgBox, animLevelBox, fpsBox;
     juce::ComboBox windowSizeBox;                // 窗口大小（显示页）
+    juce::ComboBox detectBox;                    // 按住合并：关 / 旧版 / 新版
     juce::Slider bgIntensity;
     juce::ToggleButton bgMotionToggle;
     std::unique_ptr<IconTextButton> bgImageBtn;   // 「图片」背景：导入图片
@@ -638,6 +646,14 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ConfirmOverlay)
 };
 
+// 标题层：画在圈组件之上，让节点波纹从标题下方穿过而不压字
+class TitleLayer : public juce::Component
+{
+public:
+    std::function<void (juce::Graphics&)> onPaint;
+    void paint (juce::Graphics& g) override { if (onPaint) onPaint (g); }
+};
+
 class CircleChordEditor : public juce::AudioProcessorEditor,
                           private juce::Timer
 {
@@ -661,12 +677,14 @@ private:
     void showConfirm(std::function<void()> action);   // 清空和弦记录的二次确认
     void closeConfirm();
     void applyEditorScale();       // 按「窗口大小」重设尺寸
+    void paintTitle(juce::Graphics&);   // 主标题（画在标题层里，压在圈之上）
 
     CircleChordProcessor& processor;
     juce::Component canvas;        // 逻辑 720×540 的画布，整体按比例缩放
     int appliedScale = 100;
     CircleOfFifths circle;
     HistoryPanel historyPanel;
+    TitleLayer titleLayer;
     IconButton gearButton { BinaryData::settings_svg, BinaryData::settings_svgSize, U8("设置") };
 
     std::unique_ptr<SettingsOverlay> settingsOverlay;

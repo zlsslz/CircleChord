@@ -133,15 +133,15 @@ const std::vector<Theme>& ThemeManager::themes()
 const std::vector<AppearancePreset>& ThemeManager::presets()
 {
     static const std::vector<AppearancePreset> p = {
-        // name          palette  circle  web   uiFont              titleFont            bg  bgI  anim  fps  chordFont
+        // name          palette  circle  web   uiFont              titleFont            bg  bgI  anim  fps  chordFont           glow
         { "Classic",       0,       0,     false, AppFonts::NotoSans,  AppFonts::Salt,       0,  60,  2,   1 },
         { "Peach",         10,      1,     false, AppFonts::NotoSans,  AppFonts::Grotesk,    2,  70,  2,   1 },
         { "Neon Grid",     1,       1,     true,  AppFonts::NotoSans,  AppFonts::Orbitron,   1,  70,  3,   1 },
         { "Paper",         2,       0,     false, AppFonts::NotoSerif, AppFonts::Grotesk,    0,  55,  0,   0 },
-        { "Botanica",      5,       1,     false, AppFonts::NotoSerif, AppFonts::SerifSC,    2,  60,  1,   1 },
+        { "Botanica",      5,       1,     false, AppFonts::NotoSerif, AppFonts::SerifSC,    2,  60,  1,   1,  -1,                 1 },
         { "Pixel Arcade",  6,       1,     false, AppFonts::Unifont,   AppFonts::Arcade,     1,  65,  3,   0,  AppFonts::PressStart },
         { "Mono Studio",   7,       0,     false, AppFonts::NotoSans,  AppFonts::Mono,       0,  50,  1,   1 },
-        { "Aurora",        8,       1,     true,  AppFonts::NotoSans,  AppFonts::Grotesk,    3,  85,  3,   1 },
+        { "Aurora",        8,       1,     true,  AppFonts::NotoSans,  AppFonts::Grotesk,    3,  85,  3,   1,  -1,                 1 },
     };
     return p;
 }
@@ -234,6 +234,7 @@ std::unique_ptr<juce::XmlElement> ThemeManager::userThemeToXml(const UserTheme& 
     xml->setAttribute("animLevel", u.animLevel);
     xml->setAttribute("animFps", u.animFps);
     xml->setAttribute("hueShift", u.hueShift);
+    xml->setAttribute("glowStyle", u.glowStyle);
 
     juce::StringArray cols;
     for (int i = 0; i < Theme::numColours; ++i)
@@ -272,6 +273,7 @@ bool ThemeManager::userThemeFromXml(const juce::XmlElement& xml, UserTheme& out)
     out.animLevel   = juce::jlimit(0, 3, xml.getIntAttribute("animLevel", 2));
     out.animFps     = juce::jlimit(0, 1, xml.getIntAttribute("animFps", 1));
     out.hueShift    = juce::jlimit(-180, 180, xml.getIntAttribute("hueShift", 0));
+    out.glowStyle   = juce::jlimit(0, 2, xml.getIntAttribute("glowStyle", 0));
     out.used        = true;
     return true;
 }

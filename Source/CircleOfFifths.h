@@ -98,6 +98,9 @@ public:
     // 动效强度：0=关，1=轻，2=标准，3=强
     void setAnim(int level);
 
+    // 外发光样式：0=硬边，1=柔光（径向渐隐），2=关闭
+    void setGlowStyle(int style);
+
     // 3D 过渡速度：0=慢，1=标准，2=快
     void setTdSpeed(int speed);
 
@@ -130,6 +133,7 @@ private:
 
     int circleStyle = 0;
     bool chordWeb = false;
+    int glowStyle = 0;       // 0=硬边，1=柔光，2=关闭
 
     // 动效状态（0.7.0 Stage 2）
     int animLevel = 2;

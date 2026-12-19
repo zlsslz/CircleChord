@@ -151,8 +151,8 @@ void HistoryPanel::paint(juce::Graphics& g)
     g.drawText(Loc::tr("和弦进行"), 16, 12, getWidth() - 32, 22, juce::Justification::left);
 
     auto entries = proc.getHistory().snapshot();
-    int y = 40;
-    int rowH = 26;
+    int y = 38;
+    int rowH = 24;
     const int listBottom = getHeight() - 44;          // 预留底部图标行
     int maxRows = juce::jmax(1, (listBottom - y) / rowH);
 
@@ -591,7 +591,7 @@ SettingsContent::SettingsContent(CircleChordProcessor& p, const Theme*& t,
     addAndMakeVisible(chordWebToggle);
 
     // 下拉与开关
-    for (auto* c : { &keyBox, &modeBox, &circleBox, &notationBox, &langBox, &arrowColorBox })
+    for (auto* c : { &keyBox, &modeBox, &circleBox, &notationBox, &langBox, &arrowColorBox, &glowBox, &detectBox })
     {
         c->setLookAndFeel(&laf);
         addAndMakeVisible(c);
@@ -620,6 +620,22 @@ SettingsContent::SettingsContent(CircleChordProcessor& p, const Theme*& t,
             if (onChanged) onChanged();
         }
     };
+    glowBox.onChange = [this]
+    {
+        if (glowBox.getSelectedId() >= 1)
+        {
+            proc.setGlowStyle(glowBox.getSelectedId() - 1);
+            if (onChanged) onChanged();
+        }
+    };
+    detectBox.onChange = [this]
+    {
+        if (detectBox.getSelectedId() >= 1)
+        {
+            proc.setHoldMergeMode(detectBox.getSelectedId() - 1);
+            if (onChanged) onChanged();
+        }
+    };
     langBox.onChange = [this]
     {
         if (langBox.getSelectedId() >= 1)
@@ -630,13 +646,12 @@ SettingsContent::SettingsContent(CircleChordProcessor& p, const Theme*& t,
         }
     };
 
-    for (auto* b : { &arrowToggle, &replaceToggle, &flatsToggle, &passToggle, &sidebarToggle })
+    for (auto* b : { &arrowToggle, &flatsToggle, &passToggle, &sidebarToggle })
     {
         b->setLookAndFeel(&laf);
         addAndMakeVisible(b);
     }
     arrowToggle.onClick = [this] { proc.setArrowEnabled(arrowToggle.getToggleState()); if (onChanged) onChanged(); };
-    replaceToggle.onClick = [this] { proc.setReplaceOnHold(replaceToggle.getToggleState()); };
     flatsToggle.onClick = [this]
     {
         proc.setUseFlats(flatsToggle.getToggleState());
@@ -688,8 +703,8 @@ SettingsContent::SettingsContent(CircleChordProcessor& p, const Theme*& t,
     {
         if (windowSizeBox.getSelectedId() >= 1)
         {
-            static const int pct[] = { 85, 100, 115, 130 };
-            proc.setEditorScale(pct[juce::jlimit(0, 3, windowSizeBox.getSelectedId() - 1)]);
+            static const int pct[] = { 60, 85, 100, 115, 130 };
+            proc.setEditorScale(pct[juce::jlimit(0, 4, windowSizeBox.getSelectedId() - 1)]);
             if (onChanged) onChanged();
         }
     };
@@ -865,8 +880,9 @@ void SettingsContent::syncControls()
     modeBox.setSelectedId(proc.getPlayMode() + 1, juce::dontSendNotification);
     langBox.setSelectedId(proc.getLanguage() + 1, juce::dontSendNotification);
     arrowColorBox.setSelectedId(proc.getArrowColorMode() + 1, juce::dontSendNotification);
+    glowBox.setSelectedId(proc.getGlowStyle() + 1, juce::dontSendNotification);
+    detectBox.setSelectedId(proc.getHoldMergeMode() + 1, juce::dontSendNotification);
     arrowToggle.setToggleState(proc.getArrowEnabled(), juce::dontSendNotification);
-    replaceToggle.setToggleState(proc.getReplaceOnHold(), juce::dontSendNotification);
     flatsToggle.setToggleState(proc.getUseFlats(), juce::dontSendNotification);
     passToggle.setToggleState(proc.getPassthrough(), juce::dontSendNotification);
     sidebarToggle.setToggleState(proc.getSidebarCollapsed(), juce::dontSendNotification);
@@ -885,7 +901,7 @@ void SettingsContent::syncControls()
     hueShift.setValue(proc.getHueShift(), juce::dontSendNotification);
     {
         const int sc = proc.getEditorScale();
-        const int id = sc <= 92 ? 1 : (sc <= 107 ? 2 : (sc <= 122 ? 3 : 4));
+        const int id = sc <= 72 ? 1 : (sc <= 92 ? 2 : (sc <= 107 ? 3 : (sc <= 122 ? 4 : 5)));
         windowSizeBox.setSelectedId(id, juce::dontSendNotification);
     }
     updateBgImageBtnText();
@@ -1033,7 +1049,6 @@ void SettingsContent::rebuildTexts()
     chordWebToggle.setButtonText(Loc::tr("和声连线（点阵）"));
 
     arrowToggle.setButtonText(Loc::tr("显示进行箭头"));
-    replaceToggle.setButtonText(Loc::tr("按住合并"));
     flatsToggle.setButtonText(Loc::tr("使用降号（b / #）"));
     passToggle.setButtonText(Loc::tr("MIDI 透传"));
     sidebarToggle.setButtonText(Loc::tr("折叠侧边栏"));
@@ -1056,10 +1071,11 @@ void SettingsContent::rebuildTexts()
 
     // 窗口大小
     windowSizeBox.clear(juce::dontSendNotification);
-    windowSizeBox.addItem("85%", 1);
-    windowSizeBox.addItem("100%", 2);
-    windowSizeBox.addItem("115%", 3);
-    windowSizeBox.addItem("130%", 4);
+    windowSizeBox.addItem("60%", 1);
+    windowSizeBox.addItem("85%", 2);
+    windowSizeBox.addItem("100%", 3);
+    windowSizeBox.addItem("115%", 4);
+    windowSizeBox.addItem("130%", 5);
 
     animLevelBox.clear(juce::dontSendNotification);
     animLevelBox.addItem(Loc::tr("关闭"), 1);
@@ -1085,11 +1101,21 @@ void SettingsContent::rebuildTexts()
     progExportBtn.setButtonText(Loc::tr("导出"));
     progClearBtn.setButtonText(Loc::tr("清空"));
 
+    // 字号比列表正文略大，读起来更清楚（列表 13pt）
+    progCopyBtn.setTextHeight(14.0f);
+    progExportBtn.setTextHeight(14.0f);
+    progClearBtn.setTextHeight(14.0f);
+
     rebuildKeyItems();
 
     circleBox.clear(juce::dontSendNotification);
     circleBox.addItem(Loc::tr("半度"), 1);
     circleBox.addItem(Loc::tr("五度"), 2);
+
+    glowBox.clear(juce::dontSendNotification);
+    glowBox.addItem(Loc::tr("硬边"), 1);
+    glowBox.addItem(Loc::tr("柔光"), 2);
+    glowBox.addItem(Loc::tr("关闭"), 3);
 
     notationBox.clear(juce::dontSendNotification);
     notationBox.addItem(Loc::tr("音名"), 1);
@@ -1102,6 +1128,11 @@ void SettingsContent::rebuildTexts()
     arrowColorBox.clear(juce::dontSendNotification);
     arrowColorBox.addItem(Loc::tr("跟随主题"), 1);
     arrowColorBox.addItem(Loc::tr("彩色"), 2);
+
+    detectBox.clear(juce::dontSendNotification);
+    detectBox.addItem(Loc::tr("关"), 1);
+    detectBox.addItem(Loc::tr("旧版"), 2);
+    detectBox.addItem(Loc::tr("新版"), 3);
 
     langBox.clear(juce::dontSendNotification);
     langBox.addItem(U8("中文"), 1);
@@ -1182,10 +1213,10 @@ void SettingsContent::refresh()
         if (themeImportBtn != nullptr)   themeImportBtn->setColours(theme->button, theme->ringOutline, theme->text);
 
         for (auto* c : { &keyBox, &modeBox, &circleBox, &notationBox, &langBox, &arrowColorBox,
-                         &bgBox, &animLevelBox, &fpsBox, &windowSizeBox })
+                         &glowBox, &bgBox, &animLevelBox, &fpsBox, &windowSizeBox, &detectBox })
             styleCombo(*c);
         styleSlider(bgIntensity);
-        for (auto* t : { &arrowToggle, &replaceToggle, &flatsToggle, &passToggle, &sidebarToggle,
+        for (auto* t : { &arrowToggle, &flatsToggle, &passToggle, &sidebarToggle,
                          &chordWebToggle, &customToggle, &bgMotionToggle })
             styleToggle(*t);
 
@@ -1215,7 +1246,9 @@ void SettingsContent::layoutOptions(int x, int w)
     label(Loc::tr("窗口大小"));
     windowSizeBox.setBounds(x, y, w, 28); y += 46;
 
-    replaceToggle.setBounds(x, y, w, 24); y += 30;
+    label(Loc::tr("按住合并"));
+    detectBox.setBounds(x, y, w, 28); y += 42;
+
     flatsToggle.setBounds(x, y, w, 24); y += 30;
     passToggle.setBounds(x, y, w, 24); y += 30;
     sidebarToggle.setBounds(x, y, w, 24); y += 40;
@@ -1228,10 +1261,13 @@ void SettingsContent::layoutOptions(int x, int w)
 
     const int bx = x + listW + gapX;
     const int bw = w - listW - gapX;
-    const int bh = (boxH - 12) / 3;
+
+    // 与左侧列表框上下齐平：整块高度 = boxH，三个按钮等分，间距与列表行间距一致（4）
+    const int bgap = 4;
+    const int bh = (boxH - bgap * 2) / 3;      // 176 → 56
     progCopyBtn.setBounds(bx, y, bw, bh);
-    progExportBtn.setBounds(bx, y + bh + 6, bw, bh);
-    progClearBtn.setBounds(bx, y + (bh + 6) * 2, bw, boxH - (bh + 6) * 2);
+    progExportBtn.setBounds(bx, y + bh + bgap, bw, bh);
+    progClearBtn.setBounds(bx, y + (bh + bgap) * 2, bw, boxH - (bh + bgap) * 2);
     y += boxH + 8;
 
     if (progStatus.isNotEmpty())
@@ -1270,6 +1306,9 @@ void SettingsContent::layoutDisplay(int x, int w)
                 styleCards[(size_t) i]->setBounds(x + i * (cw + 10), y, cw, 84);
     }
     y += 92;
+
+    label(Loc::tr("外发光"));
+    glowBox.setBounds(x, y, w, 28); y += 34;
 
     chordWebToggle.setBounds(x, y, w, 24); y += 30;
     arrowToggle.setBounds(x, y, w, 24); y += 30;
@@ -1500,7 +1539,7 @@ void SettingsContent::resized()
     if (bgImageBtn != nullptr)     bgImageBtn->setVisible(false);
 
     juce::Component* const pageWidgets[] = { &customToggle, &chordWebToggle, &keyBox, &modeBox, &circleBox,
-                                             &notationBox, &langBox, &arrowColorBox, &arrowToggle, &replaceToggle,
+                                             &notationBox, &langBox, &arrowColorBox, &glowBox, &detectBox, &arrowToggle,
                                              &flatsToggle, &passToggle, &sidebarToggle,
                                              &tdEnableToggle, &tdStrengthBox, &tdSpeedBox,
                                              &tdHighlightToggle, &tdThicknessToggle,
@@ -1548,14 +1587,15 @@ void SettingsContent::resized()
     switch (currentTab)
     {
         case TabOptions:
-            langBox.setVisible(true); windowSizeBox.setVisible(true);
-            replaceToggle.setVisible(true); flatsToggle.setVisible(true); passToggle.setVisible(true);
+            langBox.setVisible(true); windowSizeBox.setVisible(true); detectBox.setVisible(true);
+            flatsToggle.setVisible(true); passToggle.setVisible(true);
             sidebarToggle.setVisible(true); miniList.setVisible(true);
             progCopyBtn.setVisible(true); progExportBtn.setVisible(true); progClearBtn.setVisible(true);
             break;
         case TabDisplay:
             keyBox.setVisible(true); modeBox.setVisible(true);
             circleBox.setVisible(true); notationBox.setVisible(true);
+            glowBox.setVisible(true);
             chordWebToggle.setVisible(true); arrowToggle.setVisible(true); arrowColorBox.setVisible(true);
             tdEnableToggle.setVisible(true); tdStrengthBox.setVisible(true);
             tdSpeedBox.setVisible(true);
@@ -2195,6 +2235,11 @@ CircleChordEditor::CircleChordEditor(CircleChordProcessor& p)
     gearButton.onClick = [this] { openSettings(); };
     canvas.addAndMakeVisible(gearButton);
 
+    // 标题层最后加：压在圈组件（含节点波纹）之上，波纹从标题下方穿过
+    titleLayer.setInterceptsMouseClicks(false, false);
+    titleLayer.onPaint = [this](juce::Graphics& g) { paintTitle(g); };
+    canvas.addAndMakeVisible(titleLayer);
+
     applyEditorScale();
     applyTheme();
     startTimerHz(30);
@@ -2374,7 +2419,7 @@ void CircleChordEditor::applyTheme()
     // 折叠侧边栏时窗口收窄到仅容纳圈（圈位置/尺寸不变，避免跳动）
     bool collapsed = processor.getSidebarCollapsed();
     {
-        const float s = (float) juce::jlimit(80, 130, processor.getEditorScale()) / 100.0f;
+        const float s = (float) juce::jlimit(60, 130, processor.getEditorScale()) / 100.0f;
         setSize(juce::roundToInt((collapsed ? 498 : 720) * s), juce::roundToInt(540 * s));
     }
 
@@ -2393,6 +2438,7 @@ void CircleChordEditor::applyTheme()
     circle.setTdSpeed(processor.get3dSpeed());
     circle.setArrow(processor.getArrowEnabled(), processor.getArrowColorMode());
     circle.setAppearance(processor.getCircleStyle(), processor.getChordWeb());
+    circle.setGlowStyle(processor.getGlowStyle());
     circle.setAnim(processor.getAnimLevel());
 
     gearButton.setIconSize(20.0f);
@@ -2479,6 +2525,22 @@ void CircleChordEditor::timerCallback()
     repaint();
 }
 
+void CircleChordEditor::paintTitle(juce::Graphics& g)
+{
+    if (theme == nullptr) return;
+    g.setColour(theme->text);
+    g.setFont(AppFonts::displayFont(30.0f));
+    // 彩蛋：关于窗口点击标题后，两个 C 替换为当前调式主音（无主音则为 ?）
+    juce::String title = "CircleChord";
+    if (titleEgg)
+    {
+        int key = processor.getKey();
+        juce::String rn = key >= 0 ? ThemeManager::noteName(key, useFlats) : "?";
+        title = rn + "ircle" + rn + "hord";
+    }
+    g.drawText(title, 20, 12, 280, 36, juce::Justification::left);
+}
+
 void CircleChordEditor::paint(juce::Graphics& g)
 {
     g.fillAll(theme != nullptr ? theme->background : juce::Colours::black);
@@ -2498,36 +2560,26 @@ void CircleChordEditor::paint(juce::Graphics& g)
                         processor.getBgMotion() && processor.getAnimLevel() > 0);
     }
 
-    g.setColour(theme->text);
-    g.setFont(AppFonts::displayFont(30.0f));
-    // 彩蛋：关于窗口点击标题后，两个 C 替换为当前调式主音（无主音则为 ?）
-    juce::String title = "CircleChord";
-    if (titleEgg)
-    {
-        int key = processor.getKey();
-        juce::String rn = key >= 0 ? ThemeManager::noteName(key, useFlats) : "?";
-        title = rn + "ircle" + rn + "hord";
-    }
-    g.drawText(title, 20, 12, 280, 36, juce::Justification::left);
-
     if (processor.getSidebarCollapsed()) return;   // 折叠模式：不绘制右侧当前音符面板
+
 
     // 右侧"当前音符"面板（贴底）
     auto notes = processor.getActiveNotesSnapshot();
     const int px = 514, pw = 176;
-    juce::Rectangle<float> sb(498.0f, 344.0f, 208.0f, 178.0f);
+    const int sbY = 344;                       // 当前音符卡片：贴在圈底部
+    juce::Rectangle<float> sb(498.0f, (float) sbY, 208.0f, 178.0f);
     g.setColour(theme->subPanel);           // 与「和弦进行」面板同色
     g.fillRoundedRectangle(sb, 10.0f);
 
     g.setColour(theme->text);
     g.setFont(AppFonts::font(15.0f, true));
-    g.drawText(Loc::tr("当前音符"), px, 356, pw, 22, juce::Justification::left);
+    g.drawText(Loc::tr("当前音符"), px, sbY + 12, pw, 22, juce::Justification::left);
 
     if (notes.empty())
     {
         g.setColour(theme->textDim);
         g.setFont(AppFonts::font(13.0f));
-        g.drawText(Loc::tr("暂无发声音符"), px, 392, pw, 24, juce::Justification::left);
+        g.drawText(Loc::tr("暂无发声音符"), px, sbY + 48, pw, 24, juce::Justification::left);
     }
     else
     {
@@ -2536,13 +2588,13 @@ void CircleChordEditor::paint(juce::Graphics& g)
             names.add(ThemeManager::noteNameWithOctave(n, useFlats));
         g.setColour(theme->text);
         g.setFont(AppFonts::font(14.0f));
-        g.drawText(names.joinIntoString("  "), px, 390, pw, 26, juce::Justification::left);
+        g.drawText(names.joinIntoString("  "), px, sbY + 46, pw, 26, juce::Justification::left);
 
         g.setColour(theme->textDim);
         g.setFont(AppFonts::font(12.0f));
         g.drawText(Loc::tr("活动: ") + juce::String(notes.size())
                    + "   " + Loc::tr("音高: ") + juce::String(processor.getChordSnapshot().tonePcs.size()),
-                   px, 422, pw, 22, juce::Justification::left);
+                   px, sbY + 78, pw, 22, juce::Justification::left);
 
         auto snap = processor.getChordSnapshot();
         if (snap.valid)
@@ -2552,7 +2604,7 @@ void CircleChordEditor::paint(juce::Graphics& g)
                                                       processor.getKey(), processor.getChordNotation());
             g.setColour(theme->accent);
             g.setFont(AppFonts::font(15.0f, true));
-            g.drawText(cn, px, 462, pw, 26, juce::Justification::left);
+            g.drawText(cn, px, sbY + 118, pw, 26, juce::Justification::left);
         }
     }
 }
@@ -2568,8 +2620,9 @@ void CircleChordEditor::resized()
     canvas.setBounds(0, 0, logicalW, 540);
     canvas.setTransform(juce::AffineTransform::scale(k));
 
-    // 圈位置/尺寸两种状态一致
-    circle.setBounds(14, 52, 470, 470);
+    // 圈组件 660 见方、四边扩出画布（盘心仍在 249,287）：五度圈本体 R=219 与旧版一致，
+    // 扩出的部分只作为节点波纹的扩散余量；越出画布的部分在绘制时按可见区淡出。
+    circle.setBounds(-81, -43, 660, 660);
 
     if (collapsed)
     {
@@ -2583,6 +2636,8 @@ void CircleChordEditor::resized()
         historyPanel.setVisible(true);
     }
 
+    titleLayer.setBounds(0, 0, logicalW, 540);
+
     if (settingsOverlay != nullptr)
         settingsOverlay->setBounds(canvas.getLocalBounds());
     if (aboutOverlay != nullptr)
@@ -2593,7 +2648,7 @@ void CircleChordEditor::resized()
 
 void CircleChordEditor::applyEditorScale()
 {
-    const int pct = juce::jlimit(80, 130, processor.getEditorScale());
+    const int pct = juce::jlimit(60, 130, processor.getEditorScale());
     if (pct == appliedScale) return;
     appliedScale = pct;
 

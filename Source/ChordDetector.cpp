@@ -80,7 +80,7 @@ uint32_t ChordDetector::relativeMask(const std::vector<int>& pcs, int root)
     return m;
 }
 
-DetectedChord ChordDetector::detect(const std::vector<int>& activeMidiNotes) const
+DetectedChord ChordDetector::detect(const std::vector<int>& activeMidiNotes, int maxExtra) const
 {
     DetectedChord result;
 
@@ -130,6 +130,11 @@ DetectedChord ChordDetector::detect(const std::vector<int>& activeMidiNotes) con
 
             int templateTones = countSetBits(tmask);
             int extra = (int) pcs.size() - templateTones;
+
+            // 新版算法限制多余音个数：否则 {E,G,F,A} 这种混乱集合会被
+            // 一个两音模板（E5）凑出“A5”这样毫无意义的结果
+            if (extra > maxExtra)
+                continue;
 
             // 精确命中（没有任何多余音）必须绝对优先：
             // 否则 C E G D 会被优先级更高的 C 大三和弦抢走，add9 永远出不来。
